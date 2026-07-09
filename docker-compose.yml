@@ -1,0 +1,17 @@
+services:
+  ollama-coder:
+    image: ollama/ollama:latest
+    container_name: softai-dev-ollama
+    ports:
+      - "127.0.0.1:11435:11434"
+    volumes:
+      # Shared model storage on the SSD disk to prevent duplicate downloads
+      - "${DATA_ROOT:-/mnt/traderdata}/ollama:/root/.ollama:z"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
