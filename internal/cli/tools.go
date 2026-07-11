@@ -119,6 +119,37 @@ var AgentTools = []Tool{
 	{
 		Type: "function",
 		Function: FunctionDesc{
+			Name:        "grep_content",
+			Description: "Przeszukuje TREŚĆ plików regexem (jak grep -rn). Zwraca plik:linia + treść. Do znajdowania kodu/tekstu.",
+			Parameters: Parameters{
+				Type: "object",
+				Properties: map[string]Property{
+					"pattern": {Type: "string", Description: "Wyrażenie regularne (Go syntax)."},
+					"path":    {Type: "string", Description: "Katalog startowy (default '.')."},
+					"glob":    {Type: "string", Description: "Opcjonalny filtr nazw plików (np. '*.go')."},
+				},
+				Required: []string{"pattern"},
+			},
+		},
+	},
+	{
+		Type: "function",
+		Function: FunctionDesc{
+			Name:        "glob_files",
+			Description: "Znajduje PLIKI wzorcem ścieżki z ** (np. '**/*.go', 'src/**/*.py'). Najnowsze pierwsze.",
+			Parameters: Parameters{
+				Type: "object",
+				Properties: map[string]Property{
+					"pattern": {Type: "string", Description: "Wzorzec glob (relatywny do path)."},
+					"path":    {Type: "string", Description: "Katalog startowy (default '.')."},
+				},
+				Required: []string{"pattern"},
+			},
+		},
+	},
+	{
+		Type: "function",
+		Function: FunctionDesc{
 			Name:        "run_command",
 			Description: "Uruchamia polecenie z ALLOWLISTY (go, ls, cat, grep, find, head, tail, wc, make) — build/testy/inspekcja. Bez shella.",
 			Parameters: Parameters{
@@ -225,6 +256,12 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage) string
 			return fmt.Sprintf("Błąd: %v", err)
 		}
 		return fmt.Sprintf("Zmieniono %s (1 podmiana).", path)
+
+	case "grep_content": // [#14]
+		return grepContent(args["path"], args["pattern"], args["glob"])
+
+	case "glob_files": // [#14]
+		return globFiles(args["path"], args["pattern"])
 
 	case "run_command": // [#4] allowlista, bez shella, timeout
 		fields := strings.Fields(args["command"])
