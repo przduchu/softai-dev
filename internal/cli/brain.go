@@ -4,7 +4,10 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
+	"strings"
 )
 
 type ModeType string
@@ -88,7 +91,15 @@ func (b *AgentBrain) Think(history []Message) (Message, error) {
 	}
 	defer resp.Body.Close()
 
+	// [#3] Błędy Ollamy nie mogą znikać po cichu: non-200 (model niezaładowany, OOM) i zepsuty JSON
+	// wracają jako err z treścią — użytkownik widzi przyczynę zamiast pustej odpowiedzi.
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return Message{}, fmt.Errorf("Ollama HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
 	var result struct{ Message Message }
-	_ = json.NewDecoder(resp.Body).Decode(&result)
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return Message{}, fmt.Errorf("Ollama: niepoprawny JSON odpowiedzi: %v", err)
+	}
 	return result.Message, nil
 }

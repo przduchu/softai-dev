@@ -104,6 +104,11 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage) string
 		if err != nil {
 			return fmt.Sprintf("Błąd: %v", err)
 		}
+		// [#2] Cap rozmiaru: jeden duży plik (log/binarka) nie może wysadzić okna kontekstu 14B.
+		if len(content) > maxReadFileBytes {
+			return fmt.Sprintf("%s\n\n[UWAGA: plik obcięty — pokazano %d z %d bajtów]",
+				string(content[:maxReadFileBytes]), maxReadFileBytes, len(content))
+		}
 		return string(content)
 
 	case "find_nearby_directory":
@@ -134,9 +139,13 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage) string
 	return "Nieznane narzędzie."
 }
 
-// parseFallbackTool — Facade/parser: wyłuskuje intencję narzędziową z tekstu, gdy model nie użył
+// maxReadFileBytes — [#2] limit odczytu pliku (ochrona okna kontekstu modelu).
+const maxReadFileBytes = 64 * 1024
+
+// parseFallbackTools — Facade/parser: wyłuskuje intencje narzędziowe z tekstu, gdy model nie użył
 // natywnego tool_calls (markdown ```json, JSON w środku wypowiedzi, tablica wywołań).
-func parseFallbackTool(content string) (ToolCall, bool, string) {
+// [#3] Tablica zwraca WSZYSTKIE wywołania (poprzednio po cichu ginęło wszystko poza pierwszym).
+func parseFallbackTools(content string) ([]ToolCall, bool, string) {
 	startObj := strings.Index(content, "{")
 	startArray := strings.Index(content, "[")
 
@@ -147,7 +156,16 @@ func parseFallbackTool(content string) (ToolCall, bool, string) {
 			var listCalls []FunctionCall
 			if err := json.Unmarshal([]byte(jsonCandidate), &listCalls); err == nil && len(listCalls) > 0 {
 				textBefore := strings.TrimSpace(content[:startArray])
-				return ToolCall{ID: "fallback_batch", Type: "function", Function: listCalls[0]}, true, textBefore
+				calls := make([]ToolCall, 0, len(listCalls))
+				for i, fc := range listCalls {
+					if fc.Name == "" {
+						continue
+					}
+					calls = append(calls, ToolCall{ID: fmt.Sprintf("fallback_batch_%d", i), Type: "function", Function: fc})
+				}
+				if len(calls) > 0 {
+					return calls, true, textBefore
+				}
 			}
 		}
 	}
@@ -160,8 +178,8 @@ func parseFallbackTool(content string) (ToolCall, bool, string) {
 			textBeforeJson := strings.TrimSpace(content[:startObj])
 			textBeforeJson = strings.TrimSuffix(textBeforeJson, "```json")
 			textBeforeJson = strings.TrimSuffix(textBeforeJson, "```")
-			return ToolCall{ID: "fallback_id", Type: "function", Function: rawCall}, true, textBeforeJson
+			return []ToolCall{{ID: "fallback_id", Type: "function", Function: rawCall}}, true, textBeforeJson
 		}
 	}
-	return ToolCall{}, false, content
+	return nil, false, content
 }

@@ -9,6 +9,28 @@ import (
 	"github.com/chzyer/readline"
 )
 
+// [#2] Limity pętli agentycznej: max rund narzędziowych na jedno zapytanie + budżet znaków historii
+// (ochrona przed zapętlonym modelem i przepełnieniem okna kontekstu).
+const (
+	maxToolRounds      = 15
+	historyCharBudget  = 60000
+)
+
+// trimHistory przycina najstarsze wymiany (zachowując wiadomość system na pozycji 0), aż suma
+// znaków zmieści się w budżecie. [#2]
+func trimHistory(history []Message, budget int) []Message {
+	total := 0
+	for _, m := range history {
+		total += len(m.Content)
+	}
+	for total > budget && len(history) > 2 {
+		removed := history[1]
+		history = append(history[:1], history[2:]...)
+		total -= len(removed.Content)
+	}
+	return history
+}
+
 func getPromptPrefix(mode ModeType) string {
 	if mode == ModeAuto {
 		return "🤖 [\033[1;31mAUTO 🔥\033[0m] 👤 \033[1;36mTy\033[0m > "
@@ -84,31 +106,44 @@ func RunSession(brain *AgentBrain, history []Message) error {
 
 		history = append(history, Message{Role: "user", Content: userInputTrimmed})
 
-	executeRound:
-		resultMessage, err := brain.Think(history)
-		if err != nil {
-			fmt.Println("\n❌ Błąd Ollamy: Brak połączenia z lokalną instancją LLM.")
-			continue
-		}
-
-		isToolCall := len(resultMessage.ToolCalls) > 0
-		var fallbackCall ToolCall
-
-		if !isToolCall {
-			var found bool
-			fallbackCall, found, resultMessage.Content = parseFallbackTool(resultMessage.Content)
-			if found {
-				isToolCall = true
+		// [#2] Pętla rund narzędziowych z twardym limitem (zapętlony model nie kręci się w nieskończoność).
+		for round := 0; ; round++ {
+			if round >= maxToolRounds {
+				fmt.Printf("\n⛔ \033[1;33m[Limit rund]\033[0m Osiągnięto %d rund narzędziowych dla jednego zapytania — przerywam pętlę.\n\n", maxToolRounds)
+				history = append(history, Message{Role: "system",
+					Content: fmt.Sprintf("[LIMIT]: przerwano po %d rundach narzędziowych. Podsumuj dotychczasowe wyniki.", maxToolRounds)})
+				break
 			}
-		}
+			history = trimHistory(history, historyCharBudget) // [#2] budżet kontekstu
 
-		if isToolCall {
-			var callsToExecute []ToolCall
+			resultMessage, err := brain.Think(history)
+			if err != nil {
+				// [#3] pokazujemy przyczynę (HTTP status/treść błędu Ollamy), nie generyczny komunikat
+				fmt.Printf("\n❌ Błąd LLM: %v\n", err)
+				break
+			}
+
+			callsToExecute := resultMessage.ToolCalls
+			if len(callsToExecute) == 0 {
+				var found bool
+				var fallbackCalls []ToolCall
+				fallbackCalls, found, resultMessage.Content = parseFallbackTools(resultMessage.Content)
+				if found {
+					callsToExecute = fallbackCalls
+				}
+			}
+
+			if len(callsToExecute) == 0 {
+				if resultMessage.Content != "" {
+					fmt.Printf("🤖 \033[1;32mJanusz\033[0m > %s\n\n", resultMessage.Content)
+					history = append(history, resultMessage)
+				}
+				break
+			}
+
 			if len(resultMessage.ToolCalls) > 0 {
-				callsToExecute = resultMessage.ToolCalls
 				history = append(history, resultMessage)
 			} else {
-				callsToExecute = []ToolCall{fallbackCall}
 				msgWithTool := resultMessage
 				msgWithTool.ToolCalls = callsToExecute
 				msgWithTool.Content = ""
@@ -135,9 +170,10 @@ func RunSession(brain *AgentBrain, history []Message) error {
 					approval, errApp := rl.Readline()
 					if errApp != nil || strings.TrimSpace(approval) != "" {
 						fmt.Println("❌ \033[1;31m[Blokada] Wykonanie narzędzia przerwane przez operatora.\033[0m")
+						// [#1] blokada operatora wraca kanałem tool (nie user) — spójny protokół
 						history = append(history, Message{
-							Role:    "user",
-							Content: fmt.Sprintf("[OPERATOR BLOCK]: Odmówiłem dostępu do wykonania narzędzia '%s'.", tool.Function.Name),
+							Role: "tool", Name: tool.Function.Name,
+							Content: fmt.Sprintf("[OPERATOR BLOCK]: operator odmówił wykonania narzędzia '%s'.", tool.Function.Name),
 						})
 						continue
 					}
@@ -146,17 +182,10 @@ func RunSession(brain *AgentBrain, history []Message) error {
 				fmt.Printf("⚙️  \033[35m[Autonomia Real-time]\033[0m Executing: %s %s\n", tool.Function.Name, string(tool.Function.Arguments))
 				toolResult := executeTool(brain, tool.Function.Name, tool.Function.Arguments)
 
-				history = append(history, Message{
-					Role:    "user",
-					Content: fmt.Sprintf("[SYSTEM TOOL EXECUTION SUCCESS FOR '%s']:\n%s", tool.Function.Name, toolResult),
-				})
+				// [#1] wynik narzędzia jako role:"tool" (format treningowy qwen; treść pliku przestaje
+				// wchodzić kanałem operatora = zamknięcie wektora prompt-injection przez read_file)
+				history = append(history, Message{Role: "tool", Name: tool.Function.Name, Content: toolResult})
 			}
-			goto executeRound
-		}
-
-		if resultMessage.Content != "" {
-			fmt.Printf("🤖 \033[1;32mJanusz\033[0m > %s\n\n", resultMessage.Content)
-			history = append(history, resultMessage)
 		}
 	}
 	return nil
