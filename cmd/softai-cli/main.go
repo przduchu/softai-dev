@@ -3,6 +3,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/magiconair/properties"
@@ -32,6 +33,12 @@ func main() {
 
 	// [#4] Sandbox zapisu: write_file/edit_file tylko wewnątrz tego katalogu (config: agent.work_root).
 	cli.WorkRoot = p.GetString("agent.work_root", cli.WorkRoot)
+
+	// [#12/F1] Kanon pracy (przeszczep rzemiosła Claude'a): CANON.md doklejany do promptu systemowego.
+	canonPath := p.GetString("agent.canon_path", "CANON.md")
+	if canonBytes, errCanon := os.ReadFile(canonPath); errCanon == nil && len(canonBytes) > 0 {
+		systemPromptText += "\n\n=== KANON PRACY (bezwzględny) ===\n" + string(canonBytes)
+	}
 
 	redisURL := p.GetString("redis.url", "localhost:6379")
 	ghAppID := p.GetString("github.app_id", "")
