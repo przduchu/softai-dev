@@ -1,1 +1,21 @@
 .env
+
+# Binarki
+softai-cli
+softai-cli.exe
+*.exe
+
+# Konfiguracja lokalna (tożsamość/ścieżki kluczy) — wzorzec w config.properties.example
+config.properties
+
+# Sekrety
+*.pem
+*.key
+
+# Narzędzia/IDE
+.continue/
+.idea/
+.vscode/
+
+# Go
+vendor/
