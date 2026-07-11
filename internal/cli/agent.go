@@ -163,7 +163,12 @@ func RunSession(brain *AgentBrain, history []Message) error {
 					}
 				}
 
-				if brain.CurrentMode == ModeManual {
+				// [#4] Mutacje (git commit/push, zapis poza WorkRoot) wymagają potwierdzenia TAKŻE w AUTO.
+				mustConfirm, reason := RequiresConfirmation(tool.Function.Name, tool.Function.Arguments)
+				if brain.CurrentMode == ModeManual || mustConfirm {
+					if mustConfirm && brain.CurrentMode == ModeAuto {
+						fmt.Printf("\n🛡️  \033[1;33m[Guard AUTO]\033[0m %s — wymagane potwierdzenie mimo trybu AUTO.\n", reason)
+					}
 					fmt.Printf("\n⚠️  [Żądanie Autononii] Janusz chce uruchomić narzędzie: \033[1;35m%s %s\033[0m\n", tool.Function.Name, string(tool.Function.Arguments))
 					fmt.Print("🤔 Naciśnij [ENTER] aby zezwolić, lub wpisz cokolwiek innego aby zablokować: ")
 

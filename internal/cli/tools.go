@@ -2,11 +2,14 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
+	"time"
 )
 
 // AgentTools — rejestr narzędzi (Adapter/ACL: abstrakcyjne JSON-intencje LLM -> wywołania systemowe).
@@ -71,13 +74,60 @@ var AgentTools = []Tool{
 		Type: "function",
 		Function: FunctionDesc{
 			Name:        "execute_git_command",
-			Description: "Modyfikuje lub synchronizuje repozytorium (status, diff, commit, pull, push).",
+			Description: "Operacje git na repozytorium. Read-only (status/diff/log/show/branch) wykonują się od razu; mutacje (add/commit/push/pull) wymagają potwierdzenia operatora.",
 			Parameters: Parameters{
 				Type: "object",
 				Properties: map[string]Property{
-					"subcommand": {Type: "string", Description: "Podpolecenie git (np. 'pull origin main')."},
+					"subcommand": {Type: "string", Description: "Podpolecenie git (np. 'status' lub 'commit -m msg')."},
+					"repo":       {Type: "string", Description: "Opcjonalna ścieżka repozytorium (git -C <repo>); domyślnie katalog bieżący."},
 				},
 				Required: []string{"subcommand"},
+			},
+		},
+	},
+	{
+		Type: "function",
+		Function: FunctionDesc{
+			Name:        "write_file",
+			Description: "Zapisuje PEŁNĄ nową zawartość pliku (tworzy lub nadpisuje). Tylko wewnątrz katalogu roboczego.",
+			Parameters: Parameters{
+				Type: "object",
+				Properties: map[string]Property{
+					"path":    {Type: "string", Description: "Ścieżka pliku do zapisania."},
+					"content": {Type: "string", Description: "Pełna zawartość pliku."},
+				},
+				Required: []string{"path", "content"},
+			},
+		},
+	},
+	{
+		Type: "function",
+		Function: FunctionDesc{
+			Name:        "edit_file",
+			Description: "Podmienia UNIKALNY fragment pliku: old_string -> new_string (old_string musi występować dokładnie raz).",
+			Parameters: Parameters{
+				Type: "object",
+				Properties: map[string]Property{
+					"path":       {Type: "string", Description: "Ścieżka edytowanego pliku."},
+					"old_string": {Type: "string", Description: "Dokładny istniejący fragment (unikalny w pliku)."},
+					"new_string": {Type: "string", Description: "Fragment zastępujący."},
+				},
+				Required: []string{"path", "old_string", "new_string"},
+			},
+		},
+	},
+	{
+		Type: "function",
+		Function: FunctionDesc{
+			Name:        "run_command",
+			Description: "Uruchamia polecenie z ALLOWLISTY (go, ls, cat, grep, find, head, tail, wc, make) — build/testy/inspekcja. Bez shella.",
+			Parameters: Parameters{
+				Type: "object",
+				Properties: map[string]Property{
+					"command": {Type: "string", Description: "Polecenie z argumentami (np. 'go test ./...')."},
+					"dir":     {Type: "string", Description: "Opcjonalny katalog roboczy wykonania."},
+				},
+				Required: []string{"command"},
 			},
 		},
 	},
@@ -129,12 +179,79 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage) string
 
 	case "execute_git_command":
 		fields := strings.Fields(args["subcommand"])
-		cmd := exec.Command("git", fields...)
+		// [#4] scoping: git -C <repo> zamiast zależności od CWD procesu
+		gitArgs := fields
+		if repo := strings.TrimSpace(args["repo"]); repo != "" {
+			gitArgs = append([]string{"-C", repo}, fields...)
+		}
+		cmd := exec.Command("git", gitArgs...)
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr
 		_ = cmd.Run()
 		return fmt.Sprintf("STDOUT:\n%s\nSTDERR:\n%s", stdout.String(), stderr.String())
+
+	case "write_file": // [#4]
+		path := args["path"]
+		if !withinWorkRoot(path) {
+			return fmt.Sprintf("Odmowa: zapis poza katalogiem roboczym %s.", WorkRoot)
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return fmt.Sprintf("Błąd: %v", err)
+		}
+		if err := os.WriteFile(path, []byte(args["content"]), 0o644); err != nil {
+			return fmt.Sprintf("Błąd: %v", err)
+		}
+		return fmt.Sprintf("Zapisano %s (%d bajtów).", path, len(args["content"]))
+
+	case "edit_file": // [#4]
+		path := args["path"]
+		if !withinWorkRoot(path) {
+			return fmt.Sprintf("Odmowa: edycja poza katalogiem roboczym %s.", WorkRoot)
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return fmt.Sprintf("Błąd: %v", err)
+		}
+		oldS, newS := args["old_string"], args["new_string"]
+		if oldS == "" || oldS == newS {
+			return "Błąd: old_string pusty lub identyczny z new_string."
+		}
+		if n := strings.Count(string(content), oldS); n != 1 {
+			return fmt.Sprintf("Błąd: old_string występuje %d razy (wymagane dokładnie 1) — doprecyzuj fragment.", n)
+		}
+		updated := strings.Replace(string(content), oldS, newS, 1)
+		if err := os.WriteFile(path, []byte(updated), 0o644); err != nil {
+			return fmt.Sprintf("Błąd: %v", err)
+		}
+		return fmt.Sprintf("Zmieniono %s (1 podmiana).", path)
+
+	case "run_command": // [#4] allowlista, bez shella, timeout
+		fields := strings.Fields(args["command"])
+		if len(fields) == 0 {
+			return "Błąd: puste polecenie."
+		}
+		if !runCommandAllowlist[fields[0]] {
+			return fmt.Sprintf("Odmowa: '%s' spoza allowlisty (dozwolone: go, ls, cat, grep, find, head, tail, wc, make).", fields[0])
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, fields[0], fields[1:]...)
+		if dir := strings.TrimSpace(args["dir"]); dir != "" {
+			cmd.Dir = dir
+		}
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+		err := cmd.Run()
+		out := fmt.Sprintf("STDOUT:\n%s\nSTDERR:\n%s", stdout.String(), stderr.String())
+		if ctx.Err() == context.DeadlineExceeded {
+			return out + "\n[TIMEOUT 120s]"
+		}
+		if err != nil {
+			return out + fmt.Sprintf("\n[EXIT: %v]", err)
+		}
+		return out
 	}
 	return "Nieznane narzędzie."
 }
