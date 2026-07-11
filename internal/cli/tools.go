@@ -150,6 +150,20 @@ var AgentTools = []Tool{
 	{
 		Type: "function",
 		Function: FunctionDesc{
+			Name:        "web_fetch",
+			Description: "Pobiera stronę/API pod jawnym URL (http/https) i zwraca treść jako tekst (HTML odarty z tagów). Limit 256KB, timeout 20s.",
+			Parameters: Parameters{
+				Type: "object",
+				Properties: map[string]Property{
+					"url": {Type: "string", Description: "Pełny URL, np. https://example.com/page"},
+				},
+				Required: []string{"url"},
+			},
+		},
+	},
+	{
+		Type: "function",
+		Function: FunctionDesc{
 			Name:        "run_command",
 			Description: "Uruchamia polecenie z ALLOWLISTY (go, ls, cat, grep, find, head, tail, wc, make) — build/testy/inspekcja. Bez shella.",
 			Parameters: Parameters{
@@ -262,6 +276,9 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage) string
 
 	case "glob_files": // [#14]
 		return globFiles(args["path"], args["pattern"])
+
+	case "web_fetch": // [#18]
+		return webFetch(args["url"])
 
 	case "run_command": // [#4] allowlista, bez shella, timeout
 		fields := strings.Fields(args["command"])
