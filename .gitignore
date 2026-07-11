@@ -1,8 +1,8 @@
 .env
 
-# Binarki
-softai-cli
-softai-cli.exe
+# Binarki (kotwiczone do roota — cmd/softai-cli to katalog źródeł!)
+/softai-cli
+/softai-cli.exe
 *.exe
 
 # Konfiguracja lokalna (tożsamość/ścieżki kluczy) — wzorzec w config.properties.example

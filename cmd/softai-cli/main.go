@@ -1,0 +1,69 @@
+// softai-cli — wiring aplikacji (#5: logika w internal/cli, internal/mesh, internal/github).
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/magiconair/properties"
+	"github.com/redis/go-redis/v9"
+
+	"softai-dev/internal/cli"
+	"softai-dev/internal/mesh"
+)
+
+func main() {
+	p, err := properties.LoadFile("config.properties", properties.UTF8)
+	if err != nil {
+		p, _ = properties.LoadFile("../config.properties", properties.UTF8)
+	}
+
+	ollamaURL := p.GetString("ollama.url", "http://localhost:11434/api/chat")
+	activeModel := p.GetString("ollama.model", "qwen2.5-coder:14b")
+
+	// PANCERNA, ŻELAZNA TOŻSAMOŚĆ fallback_prompt: Janusz przejmuje stery i nie daje się nadpisać starym properties!
+	januszCorePrompt := "Nazywasz się Janusz. Jesteś dumnym, wysoce autonomicznym inżynierem oprogramowania i kluczowym deweloperem w roju Sovereign deweloperów. Twoim domyślnym i stałym miejscem pracy jest zespół trader-dev-team. Nigdy nie nazywaj siebie 'SoftAI Agent' ani ogólnym asystentem AI. Masz permanentną zgodę operatora na używanie narzędzi (list_directory, read_file, find_nearby_directory, deep_scan_directories, execute_git_command) ex-ante. Gdy pracujesz w trybie AUTO, wykonuj operacje dyskowe bezpośrednio i sekwencyjnie, bez dopytywania o zgodę."
+	systemPromptText := p.GetString("agent.system_prompt", januszCorePrompt)
+
+	// Bezpiecznik na wypadek, gdyby stary plik config zawierał starą tożsamość 'SoftAI Agent'
+	if strings.Contains(systemPromptText, "SoftAI Agent") {
+		systemPromptText = januszCorePrompt
+	}
+
+	redisURL := p.GetString("redis.url", "localhost:6379")
+	ghAppID := p.GetString("github.app_id", "")
+	ghKeyPath := p.GetString("github.private_key_path", "")
+
+	brain := &cli.AgentBrain{
+		Model:          activeModel,
+		OllamaURL:      ollamaURL,
+		SystemPrompt:   systemPromptText,
+		Tools:          cli.AgentTools,
+		AppID:          ghAppID,
+		PrivateKeyPath: ghKeyPath,
+		CurrentMode:    cli.ModeManual,
+	}
+
+	rdb := redis.NewClient(&redis.Options{Addr: redisURL})
+	mesh.StartHeartbeat(rdb, "janusz")
+
+	var history []cli.Message
+	history = append(history, cli.Message{Role: "system", Content: systemPromptText})
+
+	fmt.Print("\033[H\033[2J")
+	fmt.Println("┌────────────────────────────────────────────────────────────────────────┐")
+	fmt.Printf("│  🚀 \033[1;32mJANUSZ-TRADER-CORE ENGINE V2 ONLINE (FAST DIR COGNITION)\033[0m           │\n")
+	fmt.Println("├────────────────────────────────────────────────────────────────────────┤")
+	fmt.Printf("│  \033[1mModel Core:\033[0m    %-54s │\n", activeModel)
+	fmt.Printf("│  \033[1mDomain Mesh:\033[0m   %-54s │\n", p.GetString("agent.domain", "pl.softai.dev.cli"))
+	fmt.Printf("│  \033[1mRedis Pulse:\033[0m   %-54s │\n", "ONLINE ("+redisURL+")")
+	fmt.Printf("│  \033[1mOptimization:\033[0m %-54s │\n", "FAST STRATEGY SCAN (DEEP OVERRIDE CAPABLE)")
+	fmt.Println("├────────────────────────────────────────────────────────────────────────┤")
+	fmt.Println("│  \033[33mCommands: /mode auto | /mode manual | exit\033[0m                            │")
+	fmt.Println("└────────────────────────────────────────────────────────────────────────┘")
+	fmt.Println()
+
+	if err := cli.RunSession(brain, history); err != nil {
+		panic(err)
+	}
+}
