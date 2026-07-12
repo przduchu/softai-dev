@@ -414,7 +414,24 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage) string
 		}
 		return out
 	}
-	return "Nieznane narzędzie."
+	// [#32] Nieznana nazwa — model często wkłada w 'name' NIE-narzędzie (np. nazwę pamięci).
+	// Wynik ma UCZYĆ autokorekty: pełna lista + wskazówka na najczęstszą pomyłkę (save_memory).
+	valid := make([]string, 0, len(AgentTools))
+	for _, t := range AgentTools {
+		valid = append(valid, t.Function.Name)
+	}
+	return fmt.Sprintf("Nieznane narzędzie '%s'. Dostępne: %s. Jeśli chciałeś ZAPISAĆ PAMIĘĆ — użyj save_memory z arguments {name, hook, content}.",
+		name, strings.Join(valid, ", "))
+}
+
+// isKnownTool — [#32] walidacja nazwy przed wykonaniem fallback-wywołania.
+func isKnownTool(name string) bool {
+	for _, t := range AgentTools {
+		if t.Function.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // maxReadFileBytes — [#2] limit odczytu pliku (ochrona okna kontekstu modelu).
@@ -453,6 +470,19 @@ func parseFallbackTools(content string) ([]ToolCall, bool, string) {
 		jsonCandidate := content[startObj : endObj+1]
 		var rawCall FunctionCall
 		if err := json.Unmarshal([]byte(jsonCandidate), &rawCall); err == nil && rawCall.Name != "" {
+			// [#32] auto-naprawa najczęstszej malformacji: {"name":"<nazwa-pamięci>","hook":...,"content":...}
+			// (model włożył argumenty save_memory na top-level, a nazwę faktu w 'name').
+			if !isKnownTool(rawCall.Name) {
+				var flat map[string]any
+				if json.Unmarshal([]byte(jsonCandidate), &flat) == nil {
+					if _, hasHook := flat["hook"]; hasHook {
+						if _, hasContent := flat["content"]; hasContent {
+							argsJSON, _ := json.Marshal(flat)
+							rawCall = FunctionCall{Name: "save_memory", Arguments: json.RawMessage(argsJSON)}
+						}
+					}
+				}
+			}
 			textBeforeJson := strings.TrimSpace(content[:startObj])
 			textBeforeJson = strings.TrimSuffix(textBeforeJson, "```json")
 			textBeforeJson = strings.TrimSuffix(textBeforeJson, "```")

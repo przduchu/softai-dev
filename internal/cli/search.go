@@ -157,5 +157,12 @@ func globFiles(root, pattern string) string {
 	for _, h := range hits {
 		out = append(out, h.path)
 	}
+	// [#32] Duży wynik zalewał kontekst 14B (realny przypadek: 300 ścieżek -> model „zapomniał" kim jest
+	// i odpowiedział 'I don't have access'). Pokazujemy rozsądny ogon + instrukcję zawężenia.
+	const maxShown = 60
+	if len(out) > maxShown {
+		return fmt.Sprintf("%d plików pasuje — POKAZUJĘ %d najnowszych (zawęź pattern albo path, np. konkretny podkatalog):\n%s",
+			len(out), maxShown, strings.Join(out[:maxShown], "\n"))
+	}
 	return fmt.Sprintf("%d plików (najnowsze pierwsze):\n%s", len(out), strings.Join(out, "\n"))
 }
