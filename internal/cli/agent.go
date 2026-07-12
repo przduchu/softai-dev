@@ -181,7 +181,14 @@ func RunSession(brain *AgentBrain, history []Message) error {
 					if mustConfirm && brain.CurrentMode == ModeAuto {
 						fmt.Printf("\n🛡️  \033[1;33m[Guard AUTO]\033[0m %s — wymagane potwierdzenie mimo trybu AUTO.\n", reason)
 					}
-					fmt.Printf("\n⚠️  [Żądanie Autononii] Janusz chce uruchomić narzędzie: \033[1;35m%s %s\033[0m\n", tool.Function.Name, string(tool.Function.Arguments))
+					// [#16] przy narzędziach zapisu pokazujemy diff zamiast surowego JSON-a
+					if preview := RenderChangePreview(tool.Function.Name, tool.Function.Arguments); preview != "" {
+						fmt.Println()
+						fmt.Print(preview)
+						fmt.Printf("⚠️  [Żądanie Autononii] narzędzie: \033[1;35m%s\033[0m\n", tool.Function.Name)
+					} else {
+						fmt.Printf("\n⚠️  [Żądanie Autononii] Janusz chce uruchomić narzędzie: \033[1;35m%s %s\033[0m\n", tool.Function.Name, string(tool.Function.Arguments))
+					}
 					fmt.Print("🤔 Naciśnij [ENTER] aby zezwolić, lub wpisz cokolwiek innego aby zablokować: ")
 
 					approval, errApp := rl.Readline()
