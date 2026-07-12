@@ -15,7 +15,7 @@ import (
 // (ochrona przed zapętlonym modelem i przepełnieniem okna kontekstu).
 const (
 	maxToolRounds      = 15
-	historyCharBudget  = 60000
+	historyCharBudget  = 100000 // [#34] 60k wycinał polecenie operatora po 1 dużym read_file; qwen ma 32k tokenów
 )
 
 // trimHistory przycina najstarsze wymiany (zachowując wiadomość system na pozycji 0), aż suma
@@ -290,11 +290,14 @@ func RunSession(brain *AgentBrain, history []Message) error {
 
 				// [#1] wynik narzędzia jako role:"tool" (format treningowy qwen; treść pliku przestaje
 				// wchodzić kanałem operatora = zamknięcie wektora prompt-injection przez read_file)
-				// [#33] thread-keeper: po BŁĘDZIE narzędzia 14B porzuca zadanie ('nie mam konkretnego
-				// zadania') — doklejamy przypomnienie celu do wyniku, żeby wątek przeżył porażkę.
+				// [#33/#34] thread-keeper: cel doklejany do KAŻDEGO wyniku (realny przypadek: po udanym
+				// read_file dużego pliku trim wyciął polecenie operatora z historii i model przywitał się
+				// od zera). Przy błędzie — mocniejsza wersja z nakazem retry.
 				if strings.HasPrefix(toolResult, "Błąd") || strings.HasPrefix(toolResult, "Odmowa") ||
 					strings.HasPrefix(toolResult, "Nie znaleziono") || strings.HasPrefix(toolResult, "gh błąd") {
 					toolResult += fmt.Sprintf("\n\n[ZADANIE W TOKU — NIE PORZUCAJ]: %s\nPopraw parametry i próbuj dalej.", userInputTrimmed)
+				} else {
+					toolResult += fmt.Sprintf("\n\n[AKTUALNE ZADANIE: %s]", userInputTrimmed)
 				}
 				history = append(history, Message{Role: "tool", Name: tool.Function.Name, Content: toolResult})
 			}
