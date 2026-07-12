@@ -77,11 +77,14 @@ type AgentBrain struct {
 	CurrentMode    ModeType
 }
 
-func (b *AgentBrain) Think(history []Message) (Message, error) {
+// Think — [#15] streaming: fragmenty treści lecą do onDelta NA ŻYWO (token-po-tokenie w terminalu),
+// pełna wiadomość (treść + tool_calls) składana i zwracana po zakończeniu strumienia.
+// onDelta może być nil (tryb cichy — np. przyszły serwer webhook).
+func (b *AgentBrain) Think(history []Message, onDelta func(string)) (Message, error) {
 	reqData, _ := json.Marshal(ChatRequest{
 		Model:    b.Model,
 		Messages: history,
-		Stream:   false,
+		Stream:   true,
 		Tools:    b.Tools,
 	})
 
@@ -97,9 +100,43 @@ func (b *AgentBrain) Think(history []Message) (Message, error) {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return Message{}, fmt.Errorf("Ollama HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
-	var result struct{ Message Message }
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return Message{}, fmt.Errorf("Ollama: niepoprawny JSON odpowiedzi: %v", err)
+
+	// [#15] Odpowiedź streamowana to JSON-lines: {"message":{...},"done":false} ... {"done":true}.
+	var full Message
+	var contentSb strings.Builder
+	dec := json.NewDecoder(resp.Body)
+	gotChunk := false
+	for {
+		var chunk struct {
+			Message Message `json:"message"`
+			Done    bool    `json:"done"`
+		}
+		if err := dec.Decode(&chunk); err != nil {
+			if err == io.EOF && gotChunk {
+				break
+			}
+			return Message{}, fmt.Errorf("Ollama: niepoprawny JSON strumienia: %v", err)
+		}
+		gotChunk = true
+		if chunk.Message.Role != "" {
+			full.Role = chunk.Message.Role
+		}
+		if chunk.Message.Content != "" {
+			contentSb.WriteString(chunk.Message.Content)
+			if onDelta != nil {
+				onDelta(chunk.Message.Content)
+			}
+		}
+		if len(chunk.Message.ToolCalls) > 0 {
+			full.ToolCalls = append(full.ToolCalls, chunk.Message.ToolCalls...)
+		}
+		if chunk.Done {
+			break
+		}
 	}
-	return result.Message, nil
+	full.Content = contentSb.String()
+	if full.Role == "" {
+		full.Role = "assistant"
+	}
+	return full, nil
 }

@@ -116,7 +116,18 @@ func RunSession(brain *AgentBrain, history []Message) error {
 			}
 			history = trimHistory(history, historyCharBudget) // [#2] budżet kontekstu
 
-			resultMessage, err := brain.Think(history)
+			// [#15] streaming: treść płynie na żywo; prefiks drukujemy przy PIERWSZYM tokenie
+			printedPrefix := false
+			resultMessage, err := brain.Think(history, func(delta string) {
+				if !printedPrefix {
+					fmt.Print("🤖 \033[1;32mJanusz\033[0m > ")
+					printedPrefix = true
+				}
+				fmt.Print(delta)
+			})
+			if printedPrefix {
+				fmt.Println()
+			}
 			if err != nil {
 				// [#3] pokazujemy przyczynę (HTTP status/treść błędu Ollamy), nie generyczny komunikat
 				fmt.Printf("\n❌ Błąd LLM: %v\n", err)
@@ -135,7 +146,8 @@ func RunSession(brain *AgentBrain, history []Message) error {
 
 			if len(callsToExecute) == 0 {
 				if resultMessage.Content != "" {
-					fmt.Printf("🤖 \033[1;32mJanusz\033[0m > %s\n\n", resultMessage.Content)
+					// [#15] treść już wydrukowana na żywo przez onDelta — tylko odstęp + historia
+					fmt.Println()
 					history = append(history, resultMessage)
 				}
 				break
