@@ -256,12 +256,17 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage) string
 		for _, f := range files {
 			result = append(result, fmt.Sprintf("- %s (dir: %v)", f.Name(), f.IsDir()))
 		}
-		return strings.Join(result, "\n")
+		return strings.Join(result, "\n") + namesOnlyAnchor
 
 	case "read_file":
+		// [#36] Model wymyśla ścieżki-pliki dla katalogów (np. 'trader-dev-team.md') i po błędzie
+		// spada do deep-scanu całego dysku. Błąd ma prowadzić PROSTO do następnego ruchu.
+		if st, serr := os.Stat(args["path"]); serr == nil && st.IsDir() {
+			return fmt.Sprintf("Błąd: %s to KATALOG, nie plik. Użyj list_directory na nim, potem read_file na konkretnym pliku z listy.", args["path"])
+		}
 		content, err := os.ReadFile(args["path"])
 		if err != nil {
-			return fmt.Sprintf("Błąd: %v", err)
+			return fmt.Sprintf("Błąd: %v%s", err, parentHint(args["path"]))
 		}
 		// [#2] Cap rozmiaru: jeden duży plik (log/binarka) nie może wysadzić okna kontekstu 14B.
 		if len(content) > maxReadFileBytes {
@@ -339,7 +344,7 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage) string
 		return grepContent(args["path"], args["pattern"], args["glob"])
 
 	case "glob_files": // [#14]
-		return globFiles(args["path"], args["pattern"])
+		return globFiles(args["path"], args["pattern"]) + namesOnlyAnchor
 
 	case "github_issues": // [#31] read-only przez gh CLI (zalogowany w WSL) — bez tokenów w kodzie
 		repo := strings.TrimSpace(args["repo"])
@@ -437,6 +442,73 @@ func isKnownTool(name string) bool {
 // maxReadFileBytes — [#2] limit odczytu pliku (ochrona okna kontekstu modelu).
 const maxReadFileBytes = 64 * 1024
 
+// namesOnlyAnchor — [#36] kotwica anty-konfabulacyjna doklejana do wyników list/glob.
+// Kanon §7 model 14B ignoruje (zmyślał TREŚĆ raportów po samym glob) — przypomnienie musi
+// siedzieć w samym wyniku narzędzia, tuż przed generacją (wzorzec goal-anchora z #33).
+const namesOnlyAnchor = "\n\n[UWAGA: powyżej są tylko NAZWY plików — NIE znasz ich TREŚCI. Zanim omówisz lub streścisz zawartość któregokolwiek, MUSISZ wywołać na nim read_file. Relacjonowanie treści bez odczytu = konfabulacja.]"
+
+// parentHint — [#36] po nieudanym odczycie pokazuje zawartość katalogu nadrzędnego,
+// żeby model poprawił ścieżkę zamiast uciekać w deep_scan całego dysku (wzorzec #29).
+func parentHint(path string) string {
+	parent := filepath.Dir(strings.TrimRight(path, "/\\"))
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		return ""
+	}
+	var names []string
+	for _, en := range entries {
+		n := en.Name()
+		if en.IsDir() {
+			n += "/"
+		}
+		names = append(names, n)
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	if len(names) > 25 {
+		names = names[:25]
+	}
+	return fmt.Sprintf("\nKatalog nadrzędny %s zawiera: %s\nMasz dostęp — popraw ścieżkę i spróbuj ponownie (katalogi kończą się na /).", parent, strings.Join(names, ", "))
+}
+
+// callFromObject — [#36] normalizacja jednego obiektu JSON do FunctionCall. Model 14B używa
+// zamiennie "name"/"function_name"/"tool"/"tool_name" (i "arguments"/"args"/"parameters");
+// realny przypadek: 8 bloków read_file z "function_name" = zero wykonań + konfabulacja.
+func callFromObject(raw []byte) (FunctionCall, bool) {
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(raw, &obj) != nil {
+		return FunctionCall{}, false
+	}
+	// Styl OpenAI: {"function": {"name":..., "arguments":...}} — rozpakuj poziom niżej.
+	if fn, ok := obj["function"]; ok && len(fn) > 0 && fn[0] == '{' {
+		if c, ok2 := callFromObject(fn); ok2 {
+			return c, true
+		}
+	}
+	name := ""
+	for _, k := range []string{"name", "function_name", "tool_name", "tool"} {
+		if v, ok := obj[k]; ok {
+			var s string
+			if json.Unmarshal(v, &s) == nil && s != "" {
+				name = s
+				break
+			}
+		}
+	}
+	if name == "" {
+		return FunctionCall{}, false
+	}
+	var argsRaw json.RawMessage
+	for _, k := range []string{"arguments", "args", "parameters", "params"} {
+		if v, ok := obj[k]; ok {
+			argsRaw = v
+			break
+		}
+	}
+	return FunctionCall{Name: name, Arguments: argsRaw}, true
+}
+
 // parseFallbackTools — Facade/parser: wyłuskuje intencje narzędziowe z tekstu, gdy model nie użył
 // natywnego tool_calls (markdown ```json, JSON w środku wypowiedzi, tablica wywołań).
 // [#3] Tablica zwraca WSZYSTKIE wywołania (poprzednio po cichu ginęło wszystko poza pierwszym).
@@ -448,12 +520,13 @@ func parseFallbackTools(content string) ([]ToolCall, bool, string) {
 		endArray := strings.LastIndex(content, "]")
 		if endArray > startArray {
 			jsonCandidate := content[startArray : endArray+1]
-			var listCalls []FunctionCall
-			if err := json.Unmarshal([]byte(jsonCandidate), &listCalls); err == nil && len(listCalls) > 0 {
+			var listRaw []json.RawMessage
+			if err := json.Unmarshal([]byte(jsonCandidate), &listRaw); err == nil && len(listRaw) > 0 {
 				textBefore := strings.TrimSpace(content[:startArray])
-				calls := make([]ToolCall, 0, len(listCalls))
-				for i, fc := range listCalls {
-					if fc.Name == "" {
+				calls := make([]ToolCall, 0, len(listRaw))
+				for i, raw := range listRaw {
+					fc, ok := callFromObject(raw) // [#36] aliasy name/function_name także w tablicy
+					if !ok {
 						continue
 					}
 					calls = append(calls, ToolCall{ID: fmt.Sprintf("fallback_batch_%d", i), Type: "function", Function: fc})
@@ -478,27 +551,29 @@ func parseFallbackTools(content string) ([]ToolCall, bool, string) {
 		}
 		start := pos + idx
 		dec := json.NewDecoder(strings.NewReader(content[start:]))
-		var rawCall FunctionCall
-		if err := dec.Decode(&rawCall); err == nil && rawCall.Name != "" {
-			// [#32] auto-naprawa malformacji save_memory: {"name":"<fakt>","hook":...,"content":...}
-			if !isKnownTool(rawCall.Name) {
-				consumed := content[start : start+int(dec.InputOffset())]
-				var flat map[string]any
-				if json.Unmarshal([]byte(consumed), &flat) == nil {
-					if _, hasHook := flat["hook"]; hasHook {
-						if _, hasContent := flat["content"]; hasContent {
-							argsJSON, _ := json.Marshal(flat)
-							rawCall = FunctionCall{Name: "save_memory", Arguments: json.RawMessage(argsJSON)}
+		var probe json.RawMessage
+		if err := dec.Decode(&probe); err == nil {
+			consumed := []byte(content[start : start+int(dec.InputOffset())])
+			if rawCall, ok := callFromObject(consumed); ok {
+				// [#32] auto-naprawa malformacji save_memory: {"name":"<fakt>","hook":...,"content":...}
+				if !isKnownTool(rawCall.Name) {
+					var flat map[string]any
+					if json.Unmarshal(consumed, &flat) == nil {
+						if _, hasHook := flat["hook"]; hasHook {
+							if _, hasContent := flat["content"]; hasContent {
+								argsJSON, _ := json.Marshal(flat)
+								rawCall = FunctionCall{Name: "save_memory", Arguments: json.RawMessage(argsJSON)}
+							}
 						}
 					}
 				}
+				calls = append(calls, ToolCall{ID: fmt.Sprintf("fallback_%d", len(calls)), Type: "function", Function: rawCall})
+				if firstStart == -1 {
+					firstStart = start
+				}
+				pos = start + int(dec.InputOffset())
+				continue
 			}
-			calls = append(calls, ToolCall{ID: fmt.Sprintf("fallback_%d", len(calls)), Type: "function", Function: rawCall})
-			if firstStart == -1 {
-				firstStart = start
-			}
-			pos = start + int(dec.InputOffset())
-			continue
 		}
 		pos = start + 1
 	}
