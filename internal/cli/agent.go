@@ -84,6 +84,18 @@ func RunSession(brain *AgentBrain, history []Message) error {
 			continue
 		}
 
+		// [#17] wznowienie ostatniej rozmowy po restarcie CLI
+		if userInputTrimmed == "/resume" {
+			loaded, errL := LoadLastSession()
+			if errL != nil {
+				fmt.Printf("❌ %v\n", errL)
+			} else {
+				history = append(history[:1], loaded...) // [0]=aktualny system+kanon, reszta z archiwum
+				fmt.Printf("🔁 Wznowiono sesję: %d wiadomości.\n", len(loaded))
+			}
+			continue
+		}
+
 		if strings.HasPrefix(userInputTrimmed, "/mode ") {
 			targetMode := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(userInputTrimmed, "/mode")))
 			if targetMode == "auto" {
@@ -211,6 +223,8 @@ func RunSession(brain *AgentBrain, history []Message) error {
 				history = append(history, Message{Role: "tool", Name: tool.Function.Name, Content: toolResult})
 			}
 		}
+
+		SaveSession(history) // [#17] trwałość po każdej wymianie (best-effort)
 	}
 	return nil
 }
