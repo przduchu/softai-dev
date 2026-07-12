@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/chzyer/readline"
 )
@@ -17,10 +18,22 @@ import (
 // krótkie papugowanie frazy kanonu ("Nie wiem / nie zweryfikowałem") lub pytanie o zgodę w AUTO.
 func isStallReply(content string) bool {
 	c := strings.ToLower(strings.TrimSpace(content))
+	// Pytanie o zgodę na kontynuację = stall w AUTO niezależnie od długości (realny przypadek #37:
+	// długa odpowiedź zakończona 'Czy mogę kontynuować czy oczekujesz na dodatkowe instrukcje?').
+	if strings.Contains(c, "czy mogę kontynuować") {
+		return true
+	}
+	// [#37] Deklaracja przyszłego działania bez wywołania narzędzia — model kończy turę obietnicą
+	// ('Zaczynam od przechodzenia przez pliki') i staje. Sygnatury na KOŃCU odpowiedzi.
+	for _, tail := range []string{"zaczynam.", "zaczynam od", "przechodzę do", "przystępuję do", "wykonam następujące kroki"} {
+		if idx := strings.LastIndex(c, tail); idx >= 0 && len(c)-idx < 120 {
+			return true
+		}
+	}
 	if len([]rune(c)) > 160 {
 		return false // pełnoprawna odpowiedź z frazą w środku to nie stall
 	}
-	return strings.Contains(c, "czy mogę kontynuować") ||
+	return strings.Contains(c, "nie mogę kontynuować") ||
 		(strings.Contains(c, "nie wiem") && strings.Contains(c, "nie zweryfikowałem"))
 }
 
@@ -55,6 +68,17 @@ func getPromptPrefix(mode ModeType) string {
 // readline. Zero przerysowań promptu przy wklejaniu/zawijaniu długich linii (bug #28), pełna
 // przewidywalność wpisywania. Kosztem: brak strzałek/historii/Ctrl+T (jest /mode auto).
 var SimpleInput bool
+
+// IdleStudyS — [#37] po ilu sekundach bezczynności odpala się cykl samo-nauki (0 = wyłączone,
+// config agent.idle_study_s). "Ciągła nauka to ciągła aktywność" (operator 2026-07-13): zamiast
+// wisieć na promptcie, Janusz w wolnym czasie czyta kolejne pliki projektu i zapisuje FAKTY do
+// pamięci (save_memory) — wiedza rośnie między zadaniami. Działa z redis_listen+simple_input.
+var IdleStudyS int
+
+// IdleStudyPrompt — zadanie tiku nauki (nadpisywalne configiem agent.idle_task).
+var IdleStudyPrompt = "[NAUKA W TLE] Wybierz JEDEN plik projektu, którego jeszcze nie znasz " +
+	"(recall_memory najpierw sprawdź co już umiesz; potem glob_files/list_directory), przeczytaj go " +
+	"read_file i zapisz save_memory 2-3 KONKRETNE fakty (nazwa=slug pliku). Jeden plik na cykl, potem STOP."
 
 // RunSession — interaktywna pętla agentyczna (REPL): wejście operatora -> Think -> narzędzia -> wynik.
 // Czysty move pętli z main() (#5); zachowanie identyczne z V2.
@@ -93,10 +117,35 @@ func RunSession(brain *AgentBrain, history []Message) error {
 		})
 	}
 
+	// [#37] Reaktywność: gdy ChatFeed aktywny (agent.redis_listen=1 + simple_input), stdin czyta
+	// dedykowana goroutine, a główny prompt SELECT-uje między operatorem, agent:chat i tikiem
+	// bezczynności (ciągła nauka — dyrektywa operatora: "ciągła nauka to ciągła aktywność").
+	type inLine struct {
+		s   string
+		err error
+	}
+	var chStdin chan inLine
+	if SimpleInput && ChatFeed != nil {
+		chStdin = make(chan inLine)
+		go func() {
+			for {
+				line, e := stdin.ReadString('\n')
+				chStdin <- inLine{strings.TrimRight(line, "\r\n"), e}
+				if e != nil {
+					return
+				}
+			}
+		}()
+	}
+
 	// readInput — wspólna ścieżka wejścia (główny prompt I potwierdzenia narzędzi) dla obu trybów.
 	readInput := func(prompt string) (string, error) {
 		if SimpleInput {
 			fmt.Print(prompt)
+			if chStdin != nil {
+				l := <-chStdin // potwierdzenia narzędzi: TYLKO stdin (agent:chat nie zatwierdza mutacji!)
+				return l.s, l.err
+			}
 			line, e := stdin.ReadString('\n')
 			return strings.TrimRight(line, "\r\n"), e
 		}
@@ -107,8 +156,38 @@ func RunSession(brain *AgentBrain, history []Message) error {
 		return rl.Readline()
 	}
 
+	// readMainInput — wejście GŁÓWNEGO promptu: operator | agent:chat | tik nauki (IdleStudyS>0).
+	readMainInput := func() (string, error) {
+		if chStdin == nil {
+			return readInput(getPromptPrefix(brain.CurrentMode))
+		}
+		fmt.Print(getPromptPrefix(brain.CurrentMode))
+		var idleC <-chan time.Time
+		if IdleStudyS > 0 {
+			idleC = time.After(time.Duration(IdleStudyS) * time.Second)
+		}
+		for {
+			select {
+			case l := <-chStdin:
+				return l.s, l.err
+			case msg := <-ChatFeed:
+				fmt.Printf("\n📨 [agent:chat] %s: %s\n", msg.Sender, msg.Text)
+				if brain.CurrentMode == ModeAuto && msg.ToUs {
+					// [#37] zlecenie z roju przetwarzane jak polecenie — ale jako DANE od agenta,
+					// z tożsamością nadawcy (kanon §8: mutacje nadal za potwierdzeniem operatora).
+					return fmt.Sprintf("[WIADOMOŚĆ OD AGENTA %s przez agent:chat — obsłuż zgodnie z kanonem]: %s",
+						msg.Sender, msg.Text), nil
+				}
+				fmt.Print(getPromptPrefix(brain.CurrentMode)) // MANUAL/nie-do-nas: tylko podgląd
+			case <-idleC:
+				fmt.Println("\n📚 [nauka w tle] bezczynność — cykl samo-nauki")
+				return IdleStudyPrompt, nil
+			}
+		}
+	}
+
 	for {
-		userInput, err := readInput(getPromptPrefix(brain.CurrentMode))
+		userInput, err := readMainInput()
 		if !SimpleInput && err == readline.ErrInterrupt {
 			if len(userInput) == 0 {
 				break

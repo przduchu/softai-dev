@@ -106,13 +106,30 @@ func globFiles(root, pattern string) string {
 	if root == "" {
 		root = "."
 	}
-	// tłumaczenie glob -> regex: ** = dowolna ścieżka, * = segment bez separatora, ? = znak
-	reStr := regexp.QuoteMeta(pattern)
-	reStr = strings.ReplaceAll(reStr, `\*\*/`, `(?:.*/)?`)
-	reStr = strings.ReplaceAll(reStr, `\*\*`, `.*`)
-	reStr = strings.ReplaceAll(reStr, `\*`, `[^/\\]*`)
-	reStr = strings.ReplaceAll(reStr, `\?`, `.`)
-	re, err := regexp.Compile("^" + reStr + "$")
+	// [#38] Nieistniejący root wcześniej dawał ciche "Brak plików" (pusto ≠ nie istnieje!) — model
+	// wnioskował 'katalog nie ma plików .md' zamiast poprawić ścieżkę. Teraz: jasny błąd + rodzic.
+	if _, err := os.Stat(root); err != nil {
+		return fmt.Sprintf("Błąd: katalog %s nie istnieje.%s", root, parentHint(root))
+	}
+	// [#38] Model podaje kilka wzorców po przecinku ("**/*.md,**/*.go") — wspieramy alternatywą.
+	var alts []string
+	for _, p := range strings.Split(pattern, ",") {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		// tłumaczenie glob -> regex: ** = dowolna ścieżka, * = segment bez separatora, ? = znak
+		reStr := regexp.QuoteMeta(p)
+		reStr = strings.ReplaceAll(reStr, `\*\*/`, `(?:.*/)?`)
+		reStr = strings.ReplaceAll(reStr, `\*\*`, `.*`)
+		reStr = strings.ReplaceAll(reStr, `\*`, `[^/\\]*`)
+		reStr = strings.ReplaceAll(reStr, `\?`, `.`)
+		alts = append(alts, reStr)
+	}
+	if len(alts) == 0 {
+		return "Błąd: pusty wzorzec."
+	}
+	re, err := regexp.Compile("^(?:" + strings.Join(alts, "|") + ")$")
 	if err != nil {
 		return fmt.Sprintf("Błąd: niepoprawny wzorzec: %v", err)
 	}
