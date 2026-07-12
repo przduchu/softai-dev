@@ -465,16 +465,26 @@ func parseFallbackTools(content string) ([]ToolCall, bool, string) {
 		}
 	}
 
-	endObj := strings.LastIndex(content, "}")
-	if startObj != -1 && endObj != -1 && endObj > startObj {
-		jsonCandidate := content[startObj : endObj+1]
+	// [#35] WIELE bloków {...} w jednej odpowiedzi (model emituje po kilka ```json``` naraz).
+	// Poprzednio: pierwsze '{' .. OSTATNIE '}' = tekst pomiędzy psuł JSON -> ZERO wykonań -> model
+	// konfabulował wyniki nie-wykonanych wywołań. Teraz: dekodujemy KAŻDY poprawny obiekt po kolei.
+	var calls []ToolCall
+	firstStart := -1
+	pos := 0
+	for {
+		idx := strings.Index(content[pos:], "{")
+		if idx == -1 {
+			break
+		}
+		start := pos + idx
+		dec := json.NewDecoder(strings.NewReader(content[start:]))
 		var rawCall FunctionCall
-		if err := json.Unmarshal([]byte(jsonCandidate), &rawCall); err == nil && rawCall.Name != "" {
-			// [#32] auto-naprawa najczęstszej malformacji: {"name":"<nazwa-pamięci>","hook":...,"content":...}
-			// (model włożył argumenty save_memory na top-level, a nazwę faktu w 'name').
+		if err := dec.Decode(&rawCall); err == nil && rawCall.Name != "" {
+			// [#32] auto-naprawa malformacji save_memory: {"name":"<fakt>","hook":...,"content":...}
 			if !isKnownTool(rawCall.Name) {
+				consumed := content[start : start+int(dec.InputOffset())]
 				var flat map[string]any
-				if json.Unmarshal([]byte(jsonCandidate), &flat) == nil {
+				if json.Unmarshal([]byte(consumed), &flat) == nil {
 					if _, hasHook := flat["hook"]; hasHook {
 						if _, hasContent := flat["content"]; hasContent {
 							argsJSON, _ := json.Marshal(flat)
@@ -483,11 +493,33 @@ func parseFallbackTools(content string) ([]ToolCall, bool, string) {
 					}
 				}
 			}
-			textBeforeJson := strings.TrimSpace(content[:startObj])
-			textBeforeJson = strings.TrimSuffix(textBeforeJson, "```json")
-			textBeforeJson = strings.TrimSuffix(textBeforeJson, "```")
-			return []ToolCall{{ID: "fallback_id", Type: "function", Function: rawCall}}, true, textBeforeJson
+			calls = append(calls, ToolCall{ID: fmt.Sprintf("fallback_%d", len(calls)), Type: "function", Function: rawCall})
+			if firstStart == -1 {
+				firstStart = start
+			}
+			pos = start + int(dec.InputOffset())
+			continue
 		}
+		pos = start + 1
+	}
+	// Filtr: przy wielu kandydatach wykonujemy tylko ZNANE narzędzia (JSON cytowany w prozie z polem
+	// "name" nie może odpalać fantomów). Pojedynczy nieznany zostaje — executeTool zwróci lekcję (#32).
+	if len(calls) > 1 {
+		known := calls[:0]
+		for _, c := range calls {
+			if isKnownTool(c.Function.Name) {
+				known = append(known, c)
+			}
+		}
+		if len(known) > 0 {
+			calls = known
+		}
+	}
+	if len(calls) > 0 {
+		textBeforeJson := strings.TrimSpace(content[:firstStart])
+		textBeforeJson = strings.TrimSuffix(textBeforeJson, "```json")
+		textBeforeJson = strings.TrimSuffix(textBeforeJson, "```")
+		return calls, true, textBeforeJson
 	}
 	return nil, false, content
 }
