@@ -40,6 +40,11 @@ func main() {
 		systemPromptText += "\n\n=== KANON PRACY (bezwzględny) ===\n" + string(canonBytes)
 	}
 
+	// [#27] Kontekst lokalny operatora (mapa projektów, ścieżki) — opcjonalny, z configu.
+	if agentCtx := p.GetString("agent.context", ""); agentCtx != "" {
+		systemPromptText += "\n\n=== KONTEKST ŚRODOWISKA ===\n" + agentCtx
+	}
+
 	// [#12/F2] Pamięć trwała: indeks faktów (~/.janusz/memory/MEMORY.md) ładowany do promptu przy starcie.
 	if memIdx := cli.LoadMemoryIndex(); memIdx != "" {
 		systemPromptText += "\n\n=== PAMIĘĆ (fakty zapisane wcześniej; pełna treść: recall_memory) ===\n" + memIdx
