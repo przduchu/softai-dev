@@ -225,10 +225,27 @@ func RunSession(brain *AgentBrain, history []Message) error {
 					fmt.Print("🤔 [ENTER/tak] zezwól, [cokolwiek innego] zablokuj: ")
 
 					approval, errApp := rl.Readline()
-					// [#27] 'tak/t/y/yes/ok' = zgoda (realny przypadek: operator wpisał 'tak' i ZABLOKOWAŁ
-					// narzędzie — human-hostile trap). Blokuje dopiero wpis, który nie wygląda na zgodę.
+					// [#27/#30] Zgoda = puste ENTER albo odpowiedź ZACZYNAJĄCA się od słowa twierdzącego
+					// (realne przypadki: 'tak', 'potiwerdzam autonowię Janusza' — literówki włącznie, stąd prefiksy).
+					// Ctrl+T na promptcie zgody przełącza w AUTO — wtedy też traktujemy jako zgodę.
 					ans := strings.ToLower(strings.TrimSpace(approval))
-					approved := errApp == nil && (ans == "" || ans == "tak" || ans == "t" || ans == "y" || ans == "yes" || ans == "ok")
+					firstWord := ans
+					if i := strings.IndexAny(ans, " \t"); i > 0 {
+						firstWord = ans[:i]
+					}
+					affirmPrefixes := []string{"tak", "potw", "potiw", "zgod", "zgadz", "ok", "okej", "dawaj", "zezwal", "jedz", "jedź", "y", "yes", "t"}
+					approved := errApp == nil && ans == ""
+					if !approved && errApp == nil {
+						for _, p := range affirmPrefixes {
+							if strings.HasPrefix(firstWord, p) {
+								approved = true
+								break
+							}
+						}
+					}
+					if !approved && errApp == nil && brain.CurrentMode == ModeAuto {
+						approved = true // operator przełączył w AUTO w trakcie pytania = intencja zgody
+					}
 					if !approved {
 						fmt.Println("❌ \033[1;31m[Blokada] Wykonanie narzędzia przerwane przez operatora.\033[0m")
 						// [#1] blokada operatora wraca kanałem tool (nie user) — spójny protokół
