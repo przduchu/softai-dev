@@ -46,6 +46,10 @@ func saveMemory(name, hook, content string) string {
 	}
 	path := filepath.Join(dir, name+".md")
 	_, existed := os.Stat(path)
+	// [#32] dedup: identyczna treść -> no-op (model potrafi zapisać to samo 2× w pętli)
+	if old, err := os.ReadFile(path); err == nil && string(old) == content {
+		return fmt.Sprintf("Fakt '%s' już zapisany z IDENTYCZNĄ treścią — bez zmian. NIE zapisuj ponownie; przejdź do kolejnego kroku zadania.", name)
+	}
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		return fmt.Sprintf("Błąd zapisu: %v", err)
 	}
