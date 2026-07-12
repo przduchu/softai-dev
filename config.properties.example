@@ -9,3 +9,5 @@ agent.system_prompt=Jesteś Janusz — autonomiczny inżynier oprogramowania i k
 # Tożsamość i autoryzacja aplikacji Janusz
 github.app_id=<APP_ID>
 github.private_key_path=/sciezka/do/klucza.private-key.pem
+# Mapa srodowiska (przyklad)
+agent.context=Projekty leza w /sciezka/do/projektow/...

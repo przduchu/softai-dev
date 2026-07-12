@@ -222,10 +222,14 @@ func RunSession(brain *AgentBrain, history []Message) error {
 					} else {
 						fmt.Printf("\n⚠️  [Żądanie Autononii] Janusz chce uruchomić narzędzie: \033[1;35m%s %s\033[0m\n", tool.Function.Name, string(tool.Function.Arguments))
 					}
-					fmt.Print("🤔 Naciśnij [ENTER] aby zezwolić, lub wpisz cokolwiek innego aby zablokować: ")
+					fmt.Print("🤔 [ENTER/tak] zezwól, [cokolwiek innego] zablokuj: ")
 
 					approval, errApp := rl.Readline()
-					if errApp != nil || strings.TrimSpace(approval) != "" {
+					// [#27] 'tak/t/y/yes/ok' = zgoda (realny przypadek: operator wpisał 'tak' i ZABLOKOWAŁ
+					// narzędzie — human-hostile trap). Blokuje dopiero wpis, który nie wygląda na zgodę.
+					ans := strings.ToLower(strings.TrimSpace(approval))
+					approved := errApp == nil && (ans == "" || ans == "tak" || ans == "t" || ans == "y" || ans == "yes" || ans == "ok")
+					if !approved {
 						fmt.Println("❌ \033[1;31m[Blokada] Wykonanie narzędzia przerwane przez operatora.\033[0m")
 						// [#1] blokada operatora wraca kanałem tool (nie user) — spójny protokół
 						history = append(history, Message{
