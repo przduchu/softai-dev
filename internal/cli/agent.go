@@ -13,6 +13,17 @@ import (
 
 // [#2] Limity pętli agentycznej: max rund narzędziowych na jedno zapytanie + budżet znaków historii
 // (ochrona przed zapętlonym modelem i przepełnieniem okna kontekstu).
+// isStallReply — [#36] zdegenerowana odpowiedź kończąca turę mimo dostępnych wyników narzędzi:
+// krótkie papugowanie frazy kanonu ("Nie wiem / nie zweryfikowałem") lub pytanie o zgodę w AUTO.
+func isStallReply(content string) bool {
+	c := strings.ToLower(strings.TrimSpace(content))
+	if len([]rune(c)) > 160 {
+		return false // pełnoprawna odpowiedź z frazą w środku to nie stall
+	}
+	return strings.Contains(c, "czy mogę kontynuować") ||
+		(strings.Contains(c, "nie wiem") && strings.Contains(c, "nie zweryfikowałem"))
+}
+
 const (
 	maxToolRounds      = 15
 	historyCharBudget  = 100000 // [#34] 60k wycinał polecenie operatora po 1 dużym read_file; qwen ma 32k tokenów
@@ -149,6 +160,7 @@ func RunSession(brain *AgentBrain, history []Message) error {
 		history = append(history, Message{Role: "user", Content: userInputTrimmed})
 
 		// [#2] Pętla rund narzędziowych z twardym limitem (zapętlony model nie kręci się w nieskończoność).
+		stallNudges := 0 // [#36] licznik dopaleń anti-stall per zapytanie
 		for round := 0; ; round++ {
 			if round >= maxToolRounds {
 				fmt.Printf("\n⛔ \033[1;33m[Limit rund]\033[0m Osiągnięto %d rund narzędziowych dla jednego zapytania — przerywam pętlę.\n\n", maxToolRounds)
@@ -212,6 +224,15 @@ func RunSession(brain *AgentBrain, history []Message) error {
 					// [#15] treść już wydrukowana na żywo przez onDelta — tylko odstęp + historia
 					fmt.Println()
 					history = append(history, resultMessage)
+					// [#36] anti-stall: model po UDANYM narzędziu potrafi odpowiedzieć dosłownie
+					// "Nie wiem / nie zweryfikowałem. Czy mogę kontynuować?" (papuguje frazę kanonu)
+					// i stanąć. W AUTO zdegenerowana odpowiedź = dopal kontynuację sam (max 2 razy).
+					if brain.CurrentMode == ModeAuto && stallNudges < 2 && isStallReply(resultMessage.Content) {
+						stallNudges++
+						history = append(history, Message{Role: "system",
+							Content: fmt.Sprintf("[AUTO] Nie pytaj o zgodę i nie kończ frazą 'nie wiem'. Masz wyniki narzędzi w historii — WYKORZYSTAJ je i dokończ zadanie: %s", userInputTrimmed)})
+						continue
+					}
 				}
 				break
 			}
@@ -297,7 +318,7 @@ func RunSession(brain *AgentBrain, history []Message) error {
 					strings.HasPrefix(toolResult, "Nie znaleziono") || strings.HasPrefix(toolResult, "gh błąd") {
 					toolResult += fmt.Sprintf("\n\n[ZADANIE W TOKU — NIE PORZUCAJ]: %s\nPopraw parametry i próbuj dalej.", userInputTrimmed)
 				} else {
-					toolResult += fmt.Sprintf("\n\n[AKTUALNE ZADANIE: %s]", userInputTrimmed)
+					toolResult += fmt.Sprintf("\n\n[AKTUALNE ZADANIE: %s — wykorzystaj powyższy wynik i kontynuuj BEZ pytania o zgodę]", userInputTrimmed)
 				}
 				history = append(history, Message{Role: "tool", Name: tool.Function.Name, Content: toolResult})
 			}

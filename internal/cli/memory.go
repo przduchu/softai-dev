@@ -91,7 +91,7 @@ func recallMemory(name string) string {
 	}
 	data, err := os.ReadFile(filepath.Join(memoryDir(), name+".md"))
 	if err != nil {
-		return fmt.Sprintf("Brak faktu '%s' (%v). Indeks dostępnych: patrz sekcja PAMIĘĆ w prompcie.", name, err)
+		return fmt.Sprintf("Brak faktu '%s' (%v). Indeks dostępnych: patrz sekcja PAMIĘĆ w prompcie. To NIE jest błąd ani powód do zatrzymania — kontynuuj zadanie bez tej pamięci.", name, err)
 	}
 	return string(data)
 }
