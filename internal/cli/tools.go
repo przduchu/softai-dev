@@ -216,7 +216,25 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage) string
 	case "list_directory":
 		files, err := os.ReadDir(args["path"])
 		if err != nil {
-			return fmt.Sprintf("Błąd: %v", err)
+			// [#29] Błędna ścieżka NIE może uczyć modelu "nie mam dostępu" — podpowiadamy sąsiadów
+			// z katalogu nadrzędnego, żeby następny ruch był oczywisty.
+			parent := filepath.Dir(strings.TrimRight(args["path"], "/\\"))
+			hint := ""
+			if entries, e2 := os.ReadDir(parent); e2 == nil {
+				var names []string
+				for _, en := range entries {
+					if en.IsDir() {
+						names = append(names, en.Name())
+					}
+				}
+				if len(names) > 0 {
+					if len(names) > 25 {
+						names = names[:25]
+					}
+					hint = fmt.Sprintf("\nKatalog nadrzędny %s zawiera: %s\nMasz dostęp — popraw ścieżkę i spróbuj ponownie.", parent, strings.Join(names, ", "))
+				}
+			}
+			return fmt.Sprintf("Błąd ścieżki (katalog nie istnieje pod tą nazwą): %v%s", err, hint)
 		}
 		var result []string
 		for _, f := range files {
