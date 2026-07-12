@@ -150,6 +150,22 @@ var AgentTools = []Tool{
 	{
 		Type: "function",
 		Function: FunctionDesc{
+			Name:        "github_issues",
+			Description: "Listuje/pokazuje issues i PR-y z GitHuba (gh CLI, read-only). Repo w formie 'przduchu/<nazwa>' (np. 'przduchu/softai-dev').",
+			Parameters: Parameters{
+				Type: "object",
+				Properties: map[string]Property{
+					"repo":   {Type: "string", Description: "owner/nazwa, np. przduchu/softai-dev"},
+					"what":   {Type: "string", Description: "'issues' (default), 'prs', 'issue <nr>' lub 'pr <nr>' (szczegóły)."},
+					"state":  {Type: "string", Description: "'open' (default), 'closed', 'all'."},
+				},
+				Required: []string{"repo"},
+			},
+		},
+	},
+	{
+		Type: "function",
+		Function: FunctionDesc{
 			Name:        "save_memory",
 			Description: "Zapamiętuje FAKT na stałe (przetrwa restart). Używaj gdy operator mówi 'zapamiętaj' albo odkryjesz coś trwale ważnego o projekcie/zespole.",
 			Parameters: Parameters{
@@ -324,6 +340,43 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage) string
 
 	case "glob_files": // [#14]
 		return globFiles(args["path"], args["pattern"])
+
+	case "github_issues": // [#31] read-only przez gh CLI (zalogowany w WSL) — bez tokenów w kodzie
+		repo := strings.TrimSpace(args["repo"])
+		if repo == "" || strings.ContainsAny(repo, " ;|&$`") {
+			return "Błąd: repo w formie owner/nazwa (np. przduchu/softai-dev)."
+		}
+		what := strings.Fields(strings.ToLower(strings.TrimSpace(args["what"])))
+		state := strings.TrimSpace(args["state"])
+		if state == "" {
+			state = "open"
+		}
+		var ghArgs []string
+		switch {
+		case len(what) == 0 || what[0] == "issues" || what[0] == "issue" && len(what) == 1:
+			ghArgs = []string{"issue", "list", "-R", repo, "--state", state, "--limit", "30"}
+		case what[0] == "prs" || what[0] == "pr" && len(what) == 1:
+			ghArgs = []string{"pr", "list", "-R", repo, "--state", state, "--limit", "30"}
+		case what[0] == "issue" && len(what) > 1:
+			ghArgs = []string{"issue", "view", what[1], "-R", repo}
+		case what[0] == "pr" && len(what) > 1:
+			ghArgs = []string{"pr", "view", what[1], "-R", repo}
+		default:
+			return "Błąd: what ∈ {issues, prs, 'issue <nr>', 'pr <nr>'}."
+		}
+		ctxGh, cancelGh := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancelGh()
+		cmdGh := exec.CommandContext(ctxGh, "gh", ghArgs...)
+		var outGh, errGh bytes.Buffer
+		cmdGh.Stdout = &outGh
+		cmdGh.Stderr = &errGh
+		if err := cmdGh.Run(); err != nil {
+			return fmt.Sprintf("gh błąd: %v\n%s", err, errGh.String())
+		}
+		if strings.TrimSpace(outGh.String()) == "" {
+			return "Brak wyników (0 pozycji dla podanych kryteriów)."
+		}
+		return outGh.String()
 
 	case "save_memory": // [#12/F2]
 		return saveMemory(args["name"], args["hook"], args["content"])
