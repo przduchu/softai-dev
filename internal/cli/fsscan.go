@@ -117,7 +117,13 @@ func fuzzyFindDirectories(brain *AgentBrain, phrase string, deep bool) []string 
 		}
 	}
 
-	if minDistance <= 2 && bestMatch != "" {
+	// [#33] Próg względny: dla krótkich fraz koszt 2 akceptował bzdury ('src'->'S2'). Dopasowanie
+	// musi być bliskie PROPORCJONALNIE do długości frazy (>=5 znaków: do 2 edycji; krótsze: max 1).
+	maxDist := 1
+	if len(cleanPhrase) >= 5 {
+		maxDist = 2
+	}
+	if minDistance <= maxDist && bestMatch != "" {
 		fmt.Printf("💡 \033[1;32m[Auto-Korekcja Levenshteina]\033[0m Mapowanie '%s' ➔ '%s' (Koszt: %d)\n", phrase, filepath.Base(bestMatch), minDistance)
 		return []string{bestMatch}
 	}

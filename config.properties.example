@@ -11,3 +11,6 @@ github.app_id=<APP_ID>
 github.private_key_path=/sciezka/do/klucza.private-key.pem
 # Mapa srodowiska (przyklad)
 agent.context=Projekty leza w /sciezka/do/projektow/...
+
+# Proste wejscie (bez readline)
+ui.simple_input=1

@@ -34,6 +34,9 @@ func main() {
 	// [#4] Sandbox zapisu: write_file/edit_file tylko wewnątrz tego katalogu (config: agent.work_root).
 	cli.WorkRoot = p.GetString("agent.work_root", cli.WorkRoot)
 
+	// [#33/#28] Tryb prostego wejścia: zero przerysowań readline (dublowanie promptu przy wklejaniu).
+	cli.SimpleInput = p.GetString("ui.simple_input", "0") == "1"
+
 	// [#12/F1] Kanon pracy (przeszczep rzemiosła Claude'a): CANON.md doklejany do promptu systemowego.
 	canonPath := p.GetString("agent.canon_path", "CANON.md")
 	if canonBytes, errCanon := os.ReadFile(canonPath); errCanon == nil && len(canonBytes) > 0 {
