@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/chzyer/readline"
@@ -38,39 +40,65 @@ func getPromptPrefix(mode ModeType) string {
 	return "⚙️  [\033[1;32mMANUAL\033[0m] 👤 \033[1;36mTy\033[0m > "
 }
 
+// SimpleInput — [#33/#28] tryb prostego wejścia (config ui.simple_input=1): czysty stdin zamiast
+// readline. Zero przerysowań promptu przy wklejaniu/zawijaniu długich linii (bug #28), pełna
+// przewidywalność wpisywania. Kosztem: brak strzałek/historii/Ctrl+T (jest /mode auto).
+var SimpleInput bool
+
 // RunSession — interaktywna pętla agentyczna (REPL): wejście operatora -> Think -> narzędzia -> wynik.
 // Czysty move pętli z main() (#5); zachowanie identyczne z V2.
 func RunSession(brain *AgentBrain, history []Message) error {
-	rl, err := readline.NewEx(&readline.Config{
-		Prompt:          getPromptPrefix(brain.CurrentMode),
-		HistoryFile:     "/tmp/janusz_cli_history.tmp",
-		InterruptPrompt: "^C",
-		EOFPrompt:       "exit",
-	})
-	if err != nil {
-		return err
-	}
-	defer rl.Close()
-
-	rl.Config.SetListener(func(line []rune, pos int, key rune) (newLine []rune, newPos int, ok bool) {
-		if key == 20 { // Ctrl+T
-			if brain.CurrentMode == ModeManual {
-				brain.CurrentMode = ModeAuto
-				fmt.Println("\n🔄 \033[1;31m[Mode Switch] Switched to AUTOMATIC mode (No confirmation prompts) 🔥\033[0m")
-			} else {
-				brain.CurrentMode = ModeManual
-				fmt.Println("\n🔄 \033[1;32m[Mode Switch] Switched to MANUAL mode (Confirmation required) ⚙️\033[0m")
-			}
-			rl.SetPrompt(getPromptPrefix(brain.CurrentMode))
-			rl.Refresh()
-			return line, pos, true
+	var rl *readline.Instance
+	var stdin *bufio.Reader
+	var err error
+	if SimpleInput {
+		stdin = bufio.NewReader(os.Stdin)
+	} else {
+		rl, err = readline.NewEx(&readline.Config{
+			Prompt:          getPromptPrefix(brain.CurrentMode),
+			HistoryFile:     "/tmp/janusz_cli_history.tmp",
+			InterruptPrompt: "^C",
+			EOFPrompt:       "exit",
+		})
+		if err != nil {
+			return err
 		}
-		return line, pos, false
-	})
+		defer rl.Close()
+
+		rl.Config.SetListener(func(line []rune, pos int, key rune) (newLine []rune, newPos int, ok bool) {
+			if key == 20 { // Ctrl+T
+				if brain.CurrentMode == ModeManual {
+					brain.CurrentMode = ModeAuto
+					fmt.Println("\n🔄 \033[1;31m[Mode Switch] Switched to AUTOMATIC mode (No confirmation prompts) 🔥\033[0m")
+				} else {
+					brain.CurrentMode = ModeManual
+					fmt.Println("\n🔄 \033[1;32m[Mode Switch] Switched to MANUAL mode (Confirmation required) ⚙️\033[0m")
+				}
+				rl.SetPrompt(getPromptPrefix(brain.CurrentMode))
+				rl.Refresh()
+				return line, pos, true
+			}
+			return line, pos, false
+		})
+	}
+
+	// readInput — wspólna ścieżka wejścia (główny prompt I potwierdzenia narzędzi) dla obu trybów.
+	readInput := func(prompt string) (string, error) {
+		if SimpleInput {
+			fmt.Print(prompt)
+			line, e := stdin.ReadString('\n')
+			return strings.TrimRight(line, "\r\n"), e
+		}
+		if prompt != "" {
+			rl.SetPrompt(prompt)
+			defer func() { rl.SetPrompt(getPromptPrefix(brain.CurrentMode)) }()
+		}
+		return rl.Readline()
+	}
 
 	for {
-		userInput, err := rl.Readline()
-		if err == readline.ErrInterrupt {
+		userInput, err := readInput(getPromptPrefix(brain.CurrentMode))
+		if !SimpleInput && err == readline.ErrInterrupt {
 			if len(userInput) == 0 {
 				break
 			}
@@ -107,8 +135,10 @@ func RunSession(brain *AgentBrain, history []Message) error {
 			} else {
 				fmt.Println("❌ Nieznany tryb. Dostępne: /mode auto | /mode manual")
 			}
-			rl.SetPrompt(getPromptPrefix(brain.CurrentMode))
-			rl.Refresh()
+			if rl != nil {
+				rl.SetPrompt(getPromptPrefix(brain.CurrentMode))
+				rl.Refresh()
+			}
 			continue
 		}
 
@@ -222,9 +252,7 @@ func RunSession(brain *AgentBrain, history []Message) error {
 					} else {
 						fmt.Printf("\n⚠️  [Żądanie Autononii] Janusz chce uruchomić narzędzie: \033[1;35m%s %s\033[0m\n", tool.Function.Name, string(tool.Function.Arguments))
 					}
-					fmt.Print("🤔 [ENTER/tak] zezwól, [cokolwiek innego] zablokuj: ")
-
-					approval, errApp := rl.Readline()
+					approval, errApp := readInput("🤔 [ENTER/tak] zezwól, [cokolwiek innego] zablokuj: ")
 					// [#27/#30] Zgoda = puste ENTER albo odpowiedź ZACZYNAJĄCA się od słowa twierdzącego
 					// (realne przypadki: 'tak', 'potiwerdzam autonowię Janusza' — literówki włącznie, stąd prefiksy).
 					// Ctrl+T na promptcie zgody przełącza w AUTO — wtedy też traktujemy jako zgodę.
@@ -262,6 +290,12 @@ func RunSession(brain *AgentBrain, history []Message) error {
 
 				// [#1] wynik narzędzia jako role:"tool" (format treningowy qwen; treść pliku przestaje
 				// wchodzić kanałem operatora = zamknięcie wektora prompt-injection przez read_file)
+				// [#33] thread-keeper: po BŁĘDZIE narzędzia 14B porzuca zadanie ('nie mam konkretnego
+				// zadania') — doklejamy przypomnienie celu do wyniku, żeby wątek przeżył porażkę.
+				if strings.HasPrefix(toolResult, "Błąd") || strings.HasPrefix(toolResult, "Odmowa") ||
+					strings.HasPrefix(toolResult, "Nie znaleziono") || strings.HasPrefix(toolResult, "gh błąd") {
+					toolResult += fmt.Sprintf("\n\n[ZADANIE W TOKU — NIE PORZUCAJ]: %s\nPopraw parametry i próbuj dalej.", userInputTrimmed)
+				}
 				history = append(history, Message{Role: "tool", Name: tool.Function.Name, Content: toolResult})
 			}
 		}
