@@ -128,12 +128,33 @@ func RunSession(brain *AgentBrain, history []Message) error {
 			}
 			history = trimHistory(history, historyCharBudget) // [#2] budżet kontekstu
 
-			// [#15] streaming: treść płynie na żywo; prefiks drukujemy przy PIERWSZYM tokenie
+			// [#15] streaming: treść płynie na żywo; prefiks przy PIERWSZYM tokenie.
+			// [#25] Ollama <0.4 przy stream+tools NIE parsuje tool_calls — model wypisuje JSON intencji
+			// jako TEKST. Buforujemy do pierwszego znaczącego znaku: '{'/'[' = prawdopodobne wywołanie
+			// narzędzia -> NIE drukujemy na żywo (fallback-parser je przechwyci), inaczej streamujemy.
 			printedPrefix := false
+			holdBuffer := ""
+			holding := true
+			suppress := false
 			resultMessage, err := brain.Think(history, func(delta string) {
-				if !printedPrefix {
+				if suppress {
+					return
+				}
+				if holding {
+					holdBuffer += delta
+					trimmed := strings.TrimLeft(holdBuffer, " \t\r\n`")
+					if trimmed == "" || strings.HasPrefix("json", strings.ToLower(trimmed)) {
+						return // za mało danych, żeby rozstrzygnąć (może być ```json)
+					}
+					if trimmed[0] == '{' || trimmed[0] == '[' {
+						suppress = true // intencja narzędziowa — nie zaśmiecamy ekranu surowym JSON-em
+						return
+					}
+					holding = false
 					fmt.Print("🤖 \033[1;32mJanusz\033[0m > ")
 					printedPrefix = true
+					fmt.Print(holdBuffer)
+					return
 				}
 				fmt.Print(delta)
 			})

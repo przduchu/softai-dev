@@ -150,6 +150,36 @@ var AgentTools = []Tool{
 	{
 		Type: "function",
 		Function: FunctionDesc{
+			Name:        "save_memory",
+			Description: "Zapamiętuje FAKT na stałe (przetrwa restart). Używaj gdy operator mówi 'zapamiętaj' albo odkryjesz coś trwale ważnego o projekcie/zespole.",
+			Parameters: Parameters{
+				Type: "object",
+				Properties: map[string]Property{
+					"name":    {Type: "string", Description: "kebab-case identyfikator (np. 'trader-dev-team-sklad')."},
+					"hook":    {Type: "string", Description: "Jedno zdanie do indeksu — po czym rozpoznać, że fakt jest potrzebny."},
+					"content": {Type: "string", Description: "Pełna treść faktu (markdown)."},
+				},
+				Required: []string{"name", "hook", "content"},
+			},
+		},
+	},
+	{
+		Type: "function",
+		Function: FunctionDesc{
+			Name:        "recall_memory",
+			Description: "Odczytuje pełną treść zapamiętanego faktu po nazwie (indeks faktów masz w prompcie, sekcja PAMIĘĆ).",
+			Parameters: Parameters{
+				Type: "object",
+				Properties: map[string]Property{
+					"name": {Type: "string", Description: "Identyfikator faktu z indeksu."},
+				},
+				Required: []string{"name"},
+			},
+		},
+	},
+	{
+		Type: "function",
+		Function: FunctionDesc{
 			Name:        "web_fetch",
 			Description: "Pobiera stronę/API pod jawnym URL (http/https) i zwraca treść jako tekst (HTML odarty z tagów). Limit 256KB, timeout 20s.",
 			Parameters: Parameters{
@@ -276,6 +306,12 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage) string
 
 	case "glob_files": // [#14]
 		return globFiles(args["path"], args["pattern"])
+
+	case "save_memory": // [#12/F2]
+		return saveMemory(args["name"], args["hook"], args["content"])
+
+	case "recall_memory": // [#12/F2]
+		return recallMemory(args["name"])
 
 	case "web_fetch": // [#18]
 		return webFetch(args["url"])
