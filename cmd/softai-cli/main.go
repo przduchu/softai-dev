@@ -70,6 +70,20 @@ func main() {
 	rdb := redis.NewClient(&redis.Options{Addr: redisURL})
 	mesh.StartHeartbeat(rdb, "janusz")
 
+	// [#37] Reaktywność na agent:chat + cykl samo-nauki przy bezczynności (oba opt-in).
+	agentName := p.GetString("agent.name", "Janusz")
+	if p.GetString("agent.redis_listen", "0") == "1" {
+		if cli.SimpleInput {
+			cli.StartChatListener(rdb, agentName)
+			cli.IdleStudyS = p.GetInt("agent.idle_study_s", 0)
+			if custom := p.GetString("agent.idle_task", ""); custom != "" {
+				cli.IdleStudyPrompt = custom
+			}
+		} else {
+			fmt.Println("⚠️  agent.redis_listen=1 wymaga ui.simple_input=1 (readline nie wspiera select) — nasłuch wyłączony.")
+		}
+	}
+
 	var history []cli.Message
 	history = append(history, cli.Message{Role: "system", Content: systemPromptText})
 
