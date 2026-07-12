@@ -40,6 +40,11 @@ func main() {
 		systemPromptText += "\n\n=== KANON PRACY (bezwzględny) ===\n" + string(canonBytes)
 	}
 
+	// [#12/F2] Pamięć trwała: indeks faktów (~/.janusz/memory/MEMORY.md) ładowany do promptu przy starcie.
+	if memIdx := cli.LoadMemoryIndex(); memIdx != "" {
+		systemPromptText += "\n\n=== PAMIĘĆ (fakty zapisane wcześniej; pełna treść: recall_memory) ===\n" + memIdx
+	}
+
 	redisURL := p.GetString("redis.url", "localhost:6379")
 	ghAppID := p.GetString("github.app_id", "")
 	ghKeyPath := p.GetString("github.private_key_path", "")
