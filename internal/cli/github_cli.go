@@ -63,7 +63,20 @@ func validRepo(repo string) bool {
 		return false
 	}
 	parts := strings.Split(repo, "/")
-	return len(parts) == 2 && parts[0] != "" && parts[1] != ""
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return false
+	}
+	// Placeholdery z halucynacji 7B (user/repo) — odrzuć zanim Guard zapyta operatora.
+	low := strings.ToLower(repo)
+	switch low {
+	case "user/repo", "owner/repo", "owner/name", "org/repo", "your-org/your-repo",
+		"username/repo", "example/repo", "null/null", "me/repo":
+		return false
+	}
+	if parts[0] == "user" || parts[0] == "owner" || parts[0] == "example" || parts[0] == "null" {
+		return false
+	}
+	return true
 }
 
 // githubRead — rozszerzony odczyt (tool github_issues / github).
@@ -122,7 +135,9 @@ func githubWrite(args map[string]string) string {
 		return fmt.Sprintf("Błąd: nieznane action '%s' (mutacje: pr_create, issue_create, comment, pr_merge).", action)
 	}
 	if !validRepo(repo) {
-		return "Błąd: repo w formie owner/nazwa."
+		return "Błąd: nieprawidłowe lub placeholderowe repo (np. user/repo). " +
+			"Najpierw execute_git_command subcommand='remote -v' albo github_issues what=status; użyj prawdziwego owner/nazwa (np. przduchu/softai-dev). " +
+			"Branch/merge/push lokalnie = execute_git_command, nie github_write pr_create."
 	}
 
 	title := strings.TrimSpace(args["title"])

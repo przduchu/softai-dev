@@ -12,6 +12,9 @@ func TestValidRepo(t *testing.T) {
 	if validRepo("softai-dev") || validRepo("a/b;rm") || validRepo("") {
 		t.Fatal("expected invalid")
 	}
+	if validRepo("user/repo") || validRepo("owner/name") || validRepo("example/repo") {
+		t.Fatal("placeholders must be invalid")
+	}
 }
 
 func TestGitHubMutating(t *testing.T) {

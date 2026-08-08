@@ -443,6 +443,20 @@ func RunSession(brain *AgentBrain, history []Message) error {
 					toolLog = newLog
 				}
 
+				// Odrzuć oczywiste placeholdery ZANIM Guard zapyta (7B: github_write repo=user/repo).
+				if tool.Function.Name == "github_write" || tool.Function.Name == "github_issues" {
+					preArgs := normalizeToolArgs(tool.Function.Name, coerceArgsMap(tool.Function.Arguments))
+					if repo := strings.TrimSpace(preArgs["repo"]); repo != "" && !validRepo(repo) {
+						msg := fmt.Sprintf(
+							"Odmowa: repo %q wygląda na placeholder. Użyj prawdziwego owner/nazwa (np. z `git remote -v`). "+
+								"Lokalne branch/merge/push → execute_git_command, nie github_write.",
+							repo)
+						fmt.Printf("🛑 \033[33m[Guard]\033[0m %s\n", msg)
+						history = append(history, Message{Role: "tool", Name: tool.Function.Name, Content: msg})
+						continue
+					}
+				}
+
 				// [#4] Guard wg poziomu: MANUAL wszystko; AUTO git+poza sandbox; TRUSTED tylko git; FULL nic.
 				mustConfirm, reason := RequiresConfirmation(brain.CurrentMode, tool.Function.Name, tool.Function.Arguments)
 				approved := false
@@ -510,14 +524,15 @@ func RunSession(brain *AgentBrain, history []Message) error {
 				history = append(history, Message{Role: "tool", Name: tool.Function.Name, Content: toolResult})
 			}
 
-			// Runda bez żadnego realnego toola = spalanie limitu 15. Po 1× takiej rundzie
-			// wymuś odpowiedź tekstową BEZ tools (zamiast kręcić do limitu).
+			// Runda bez realnego toola: NIE pozwól modelowi „domyślić się sukcesu” (7B kłamie o branch/PR).
 			if executedTools == 0 && skippedTools > 0 {
 				allSkipStreak++
-				fmt.Printf("🛑 \033[33m[Anti-loop]\033[0m runda bez postępu (%d skip) — wymuszam podsumowanie.\n", skippedTools)
+				fmt.Printf("🛑 \033[33m[Anti-loop]\033[0m runda bez postępu (%d skip) — wymuszam uczciwe podsumowanie.\n", skippedTools)
 				history = append(history, Message{Role: "system", Content: fmt.Sprintf(
-					"[STOP NARZĘDZI] Ostatnia runda: %d pominiętych tooli, 0 wykonanych. "+
-						"NIE wywołuj narzędzi. Napisz po POLSKU zwięzłe podsumowanie tego, co już wiesz o zadaniu: %s",
+					"[STOP NARZĘDZI — BRAK POSTĘPU] Ostatnia runda: %d pominiętych tooli, 0 wykonanych. "+
+						"NIE wywołuj narzędzi. ZAKAZ: nie twierdź, że zrobiłeś git/branch/merge/push/PR/zapis plików, "+
+						"jeśli nie ma tego w wynikach tool (role=tool) w tej turze. Napisz po POLSKU: (1) czego NIE udało się zrobić, "+
+						"(2) co wiesz na pewno z poprzednich wyników tool, (3) jeden następny krok. Zadanie: %s",
 					skippedTools, userInputTrimmed)})
 				tmpTools := brain.Tools
 				brain.Tools = nil
@@ -531,8 +546,8 @@ func RunSession(brain *AgentBrain, history []Message) error {
 					fmt.Print("🤖 \033[1;32mJanusz\033[0m > ")
 					fmt.Println(finalMsg.Content)
 					history = append(history, finalMsg)
-				} else if allSkipStreak >= 2 {
-					fmt.Println("🤖 \033[1;32mJanusz\033[0m > (brak postępu narzędzi — koniec tury; doprecyzuj prośbę lub /model na większy model)")
+				} else {
+					fmt.Println("🤖 \033[1;32mJanusz\033[0m > Brak postępu narzędzi — nic nie zostało wykonane. Spróbuj /model qwen2.5-coder:14b albo /thread new i jaśniejsze polecenie.")
 				}
 				break
 			}

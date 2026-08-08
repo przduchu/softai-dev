@@ -14,6 +14,9 @@ import (
 // MaxSaveMemoryPerTurn — anty-flood; przy większych analizach 5 faktów/turę wystarcza.
 const MaxSaveMemoryPerTurn = 5
 
+// MaxSearchHistoryPerTurn — 7B spamuje 8× prawie tą samą frazą i pali rundy.
+const MaxSearchHistoryPerTurn = 3
+
 func countToolInLog(namePrefix string, log []string) int {
 	n := 0
 	for _, s := range log {
@@ -71,6 +74,13 @@ func shouldSkipRepeatedTool(name string, argsRaw json.RawMessage, log []string) 
 			"Odmowa: limit %d× save_memory na jedno zapytanie operatora. STOP zapisu pamięci. "+
 				"Jeśli nie czytałeś README.md/CANON.md — read_file teraz (pełna ścieżka). Potem PODSUMUJ po POLSKU BEZ narzędzi.",
 			MaxSaveMemoryPerTurn)
+		return true, msg, log
+	}
+	if name == "search_thread_history" && countToolInLog("search_thread_history|", log) >= MaxSearchHistoryPerTurn {
+		msg = fmt.Sprintf(
+			"Odmowa: limit %d× search_thread_history na turę. Weź najlepsze trafienie z poprzednich wyników "+
+				"albo jedna konkretna fraza z TREŚCI (np. \"Podsumowanie Systemu\", \"Redis\", \"Logowanie\") — nie parafrazuj pytania operatora.",
+			MaxSearchHistoryPerTurn)
 		return true, msg, log
 	}
 
