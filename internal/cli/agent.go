@@ -19,20 +19,39 @@ import (
 // krótkie papugowanie frazy kanonu ("Nie wiem / nie zweryfikowałem") lub pytanie o zgodę w AUTO.
 func isStallReply(content string) bool {
 	c := strings.ToLower(strings.TrimSpace(content))
-	// Pytanie o zgodę na kontynuację = stall w AUTO niezależnie od długości (realny przypadek #37:
-	// długa odpowiedź zakończona 'Czy mogę kontynuować czy oczekujesz na dodatkowe instrukcje?').
-	if strings.Contains(c, "czy mogę kontynuować") {
-		return true
+	// Pytanie o zgodę / ofertę wyboru w AUTO = stall (niezależnie od długości).
+	// Realny case: po udanym find+list model pyta „Czy chciałbyś, żebym wykonał głębszy skan?”.
+	askMarkers := []string{
+		"czy mogę kontynuować", "czy chciałbyś", "czy chcialbys", "czy chcesz",
+		"czy mam ", "czy mam wykonać", "czy powinienem", "mam kontynuować",
+		"do you want", "would you like", "should i ", "shall i ",
 	}
-	// [#37] Deklaracja przyszłego działania bez wywołania narzędzia — model kończy turę obietnicą
-	// ('Zaczynam od przechodzenia przez pliki') i staje. Sygnatury na KOŃCU odpowiedzi.
-	for _, tail := range []string{"zaczynam.", "zaczynam od", "przechodzę do", "przystępuję do", "wykonam następujące kroki"} {
-		if idx := strings.LastIndex(c, tail); idx >= 0 && len(c)-idx < 120 {
+	for _, m := range askMarkers {
+		if strings.Contains(c, m) {
+			return true
+		}
+	}
+	// Końcówka pytająca po ofercie działania („…głębszy skan?”) w AUTO = stall.
+	trimmed := strings.TrimRight(c, " \t\n")
+	if strings.HasSuffix(trimmed, "?") {
+		for _, m := range []string{"skan", "kontynu", "spróbuj", "wykonać", "otworzyć", "przeczytać", "continue", "scan", "proceed"} {
+			if strings.Contains(trimmed, m) {
+				return true
+			}
+		}
+	}
+	// [#37] Deklaracja przyszłego działania bez wywołania narzędzia — model kończy turę obietnicą.
+	for _, tail := range []string{
+		"zaczynam.", "zaczynam od", "przechodzę do", "przystępuję do",
+		"wykonam następujące kroki", "teraz otwieram", "teraz przeczytam",
+		"let me ", "i will now", "i'll now",
+	} {
+		if idx := strings.LastIndex(c, tail); idx >= 0 && len(c)-idx < 160 {
 			return true
 		}
 	}
 	if len([]rune(c)) > 160 {
-		return false // pełnoprawna odpowiedź z frazą w środku to nie stall
+		return false
 	}
 	return strings.Contains(c, "nie mogę kontynuować") ||
 		(strings.Contains(c, "nie wiem") && strings.Contains(c, "nie zweryfikowałem"))
@@ -337,7 +356,7 @@ func RunSession(brain *AgentBrain, history []Message) error {
 					if brain.CurrentMode.IsAutonomous() && stallNudges < 2 && isStallReply(resultMessage.Content) {
 						stallNudges++
 						history = append(history, Message{Role: "system",
-							Content: fmt.Sprintf("[AUTO] Nie pytaj o zgodę i nie kończ frazą 'nie wiem'. Masz wyniki narzędzi w historii — WYKORZYSTAJ je i dokończ zadanie: %s", userInputTrimmed)})
+							Content: fmt.Sprintf("[AUTO] STOP — nie pytaj operatora („czy chcesz/chciałbyś”). Wywołaj KOLEJNE narzędzie (read_file/list_directory) albo podaj WYNIK po polsku. Zadanie: %s", userInputTrimmed)})
 						continue
 					}
 				}
@@ -354,6 +373,8 @@ func RunSession(brain *AgentBrain, history []Message) error {
 			}
 
 			for _, tool := range callsToExecute {
+				// Aliasy argumentów (model 7B/14B: dir/query zamiast search_phrase, file zamiast path…).
+				tool.Function.Arguments = normalizeToolArgsJSON(tool.Function.Name, tool.Function.Arguments)
 				var args map[string]string
 				_ = json.Unmarshal(tool.Function.Arguments, &args)
 				if path, ok := args["path"]; ok {
