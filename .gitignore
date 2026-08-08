@@ -4,6 +4,7 @@
 /softai-cli
 /softai-cli.exe
 *.exe
+/dist/
 
 # Konfiguracja lokalna (tożsamość/ścieżki kluczy) — wzorzec w config.properties.example
 config.properties

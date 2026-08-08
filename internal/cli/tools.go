@@ -151,15 +151,35 @@ var AgentTools = []Tool{
 		Type: "function",
 		Function: FunctionDesc{
 			Name:        "github_issues",
-			Description: "Listuje/pokazuje issues i PR-y z GitHuba (gh CLI, read-only). Repo w formie 'przduchu/<nazwa>' (np. 'przduchu/softai-dev').",
+			Description: "ODCZYT GitHub przez gh CLI (macOS/Linux/Windows, wymaga gh auth login): issues/PRy, view, diff, checks, auth status.",
 			Parameters: Parameters{
 				Type: "object",
 				Properties: map[string]Property{
-					"repo":   {Type: "string", Description: "owner/nazwa, np. przduchu/softai-dev"},
-					"what":   {Type: "string", Description: "'issues' (default), 'prs', 'issue <nr>' lub 'pr <nr>' (szczegóły)."},
-					"state":  {Type: "string", Description: "'open' (default), 'closed', 'all'."},
+					"repo":  {Type: "string", Description: "owner/nazwa, np. przduchu/softai-dev (dla status/auth może być '-')."},
+					"what":  {Type: "string", Description: "issues|prs|'issue N'|'pr N'|'pr_diff N'|'pr_checks N'|status"},
+					"state": {Type: "string", Description: "open|closed|all (listy)."},
 				},
 				Required: []string{"repo"},
+			},
+		},
+	},
+	{
+		Type: "function",
+		Function: FunctionDesc{
+			Name:        "github_write",
+			Description: "MUTACJE GitHub przez gh (Guard: potwierdzenie w AUTO/TRUSTED): pr_create, issue_create, comment, pr_merge. Wymaga gh auth login.",
+			Parameters: Parameters{
+				Type: "object",
+				Properties: map[string]Property{
+					"action": {Type: "string", Description: "pr_create|issue_create|comment|pr_merge"},
+					"repo":   {Type: "string", Description: "owner/nazwa"},
+					"title":  {Type: "string", Description: "Tytuł (pr_create / issue_create)."},
+					"body":   {Type: "string", Description: "Opis / treść komentarza."},
+					"number": {Type: "string", Description: "Numer issue/PR (comment, pr_merge)."},
+					"base":   {Type: "string", Description: "Branch bazowy PR (default main)."},
+					"head":   {Type: "string", Description: "Branch źródłowy PR (opcjonalnie)."},
+				},
+				Required: []string{"action", "repo"},
 			},
 		},
 	},
@@ -211,7 +231,7 @@ var AgentTools = []Tool{
 		Type: "function",
 		Function: FunctionDesc{
 			Name:        "run_command",
-			Description: "Uruchamia polecenie z ALLOWLISTY (go, ls, cat, grep, find, head, tail, wc, make) — build/testy/inspekcja. Bez shella. find bez -exec/-delete.",
+			Description: "Uruchamia polecenie z ALLOWLISTY (go, ls|dir, cat|type, grep/find/findstr, head, tail, wc, make, where|which) — bez shella. Git/GitHub: execute_git_command / github_*. find bez -exec/-delete.",
 			Parameters: Parameters{
 				Type: "object",
 				Properties: map[string]Property{
@@ -287,7 +307,15 @@ func normalizeToolArgs(name string, args map[string]string) map[string]string {
 		aliasFill("name", "key", "id")
 	case "github_issues":
 		aliasFill("repo", "repository", "project")
-		aliasFill("what", "query", "type", "action")
+		aliasFill("what", "query", "type")
+	case "github_write":
+		aliasFill("action", "op", "command", "what")
+		aliasFill("repo", "repository", "project")
+		aliasFill("title", "name", "subject")
+		aliasFill("body", "text", "content", "message", "comment")
+		aliasFill("number", "num", "id", "pr", "issue")
+		aliasFill("base", "target", "into")
+		aliasFill("head", "from", "source", "branch")
 	}
 	return args
 }
@@ -431,42 +459,11 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage, confir
 	case "glob_files": // [#14]
 		return globFiles(args["path"], args["pattern"]) + namesOnlyAnchor
 
-	case "github_issues": // [#31] read-only przez gh CLI (zalogowany w WSL) — bez tokenów w kodzie
-		repo := strings.TrimSpace(args["repo"])
-		if repo == "" || strings.ContainsAny(repo, " ;|&$`") {
-			return "Błąd: repo w formie owner/nazwa (np. przduchu/softai-dev)."
-		}
-		what := strings.Fields(strings.ToLower(strings.TrimSpace(args["what"])))
-		state := strings.TrimSpace(args["state"])
-		if state == "" {
-			state = "open"
-		}
-		var ghArgs []string
-		switch {
-		case len(what) == 0 || what[0] == "issues" || what[0] == "issue" && len(what) == 1:
-			ghArgs = []string{"issue", "list", "-R", repo, "--state", state, "--limit", "30"}
-		case what[0] == "prs" || what[0] == "pr" && len(what) == 1:
-			ghArgs = []string{"pr", "list", "-R", repo, "--state", state, "--limit", "30"}
-		case what[0] == "issue" && len(what) > 1:
-			ghArgs = []string{"issue", "view", what[1], "-R", repo}
-		case what[0] == "pr" && len(what) > 1:
-			ghArgs = []string{"pr", "view", what[1], "-R", repo}
-		default:
-			return "Błąd: what ∈ {issues, prs, 'issue <nr>', 'pr <nr>'}."
-		}
-		ctxGh, cancelGh := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancelGh()
-		cmdGh := exec.CommandContext(ctxGh, "gh", ghArgs...)
-		var outGh, errGh bytes.Buffer
-		cmdGh.Stdout = &outGh
-		cmdGh.Stderr = &errGh
-		if err := cmdGh.Run(); err != nil {
-			return fmt.Sprintf("gh błąd: %v\n%s", err, errGh.String())
-		}
-		if strings.TrimSpace(outGh.String()) == "" {
-			return "Brak wyników (0 pozycji dla podanych kryteriów)."
-		}
-		return outGh.String()
+	case "github_issues": // odczyt przez gh (Win/Linux/macOS)
+		return githubRead(args["repo"], args["what"], args["state"])
+
+	case "github_write": // mutacje przez gh — Guard w toolsafety
+		return githubWrite(args)
 
 	case "save_memory": // [#12/F2]
 		return saveMemory(args["name"], args["hook"], args["content"])
@@ -483,7 +480,7 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage, confir
 			return "Błąd: puste polecenie."
 		}
 		if !runCommandAllowlist[fields[0]] {
-			return fmt.Sprintf("Odmowa: '%s' spoza allowlisty (dozwolone: go, ls, cat, grep, find, head, tail, wc, make).", fields[0])
+			return fmt.Sprintf("Odmowa: '%s' spoza allowlisty (go, ls|dir, cat|type, grep/find/findstr, head, tail, wc, make, where|which). Git→execute_git_command, GitHub→github_issues/github_write.", fields[0])
 		}
 		if fields[0] == "find" {
 			if ok, bad := findCommandSafe(fields); !ok {

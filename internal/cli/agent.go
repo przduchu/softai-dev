@@ -117,7 +117,7 @@ func RunSession(brain *AgentBrain, history []Message) error {
 	} else {
 		rl, err = readline.NewEx(&readline.Config{
 			Prompt:          getPromptPrefix(brain.CurrentMode),
-			HistoryFile:     "/tmp/janusz_cli_history.tmp",
+			HistoryFile:     filepath.Join(os.TempDir(), "janusz_cli_history.tmp"),
 			InterruptPrompt: "^C",
 			EOFPrompt:       "exit",
 		})
