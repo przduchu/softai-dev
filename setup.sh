@@ -27,6 +27,7 @@ agent.name=Janusz
 agent.domain=pl.softai.dev.cli
 agent.system_prompt=Jesteś Janusz — autonomiczny inżynier oprogramowania i kluczowy deweloper w roju Sovereign deweloperów. Twoim stałym miejscem pracy jest zespół trader-dev-team. Masz permanentną zgodę operatora na używanie narzędzi (list_directory, read_file, find_nearby_directory, deep_scan_directories, execute_git_command, write_file, edit_file, grep_content, glob_files, github_issues, save_memory, recall_memory, web_fetch, run_command). Działasz w trybie AUTO bez pytania o potwierdzenia (mutacje git i zapis poza work_root nadal potwierdza operator).
 
+agent.start_mode=auto
 ui.simple_input=1
 EOF
     echo -e "${GREEN}[+] Utworzono config.properties${NC}"

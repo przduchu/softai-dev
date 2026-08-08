@@ -66,6 +66,12 @@ func main() {
 	ghAppID := p.GetString("github.app_id", "")
 	ghKeyPath := p.GetString("github.private_key_path", "")
 
+	startMode, modeOK := cli.ParseMode(p.GetString("agent.start_mode", "manual"))
+	if !modeOK {
+		fmt.Printf("⚠️  Nieznany agent.start_mode — używam MANUAL.\n")
+		startMode = cli.ModeManual
+	}
+
 	brain := &cli.AgentBrain{
 		Model:          activeModel,
 		OllamaURL:      ollamaURL,
@@ -73,7 +79,7 @@ func main() {
 		Tools:          cli.AgentTools,
 		AppID:          ghAppID,
 		PrivateKeyPath: ghKeyPath,
-		CurrentMode:    cli.ModeManual,
+		CurrentMode:    startMode,
 	}
 
 	redisConn := mesh.Connect(redisPrimary, redisFallback)
@@ -103,9 +109,9 @@ func main() {
 	fmt.Printf("│  \033[1mModel Core:\033[0m    %-54s │\n", activeModel)
 	fmt.Printf("│  \033[1mDomain Mesh:\033[0m   %-54s │\n", p.GetString("agent.domain", "pl.softai.dev.cli"))
 	fmt.Printf("│  \033[1mRedis Pulse:\033[0m   %-54s │\n", redisConn.Label)
-	fmt.Printf("│  \033[1mOptimization:\033[0m %-54s │\n", "FAST STRATEGY SCAN (DEEP OVERRIDE CAPABLE)")
+	fmt.Printf("│  \033[1mAutonomy:\033[0m     %-54s │\n", startMode.Label()+" — "+startMode.Describe())
 	fmt.Println("├────────────────────────────────────────────────────────────────────────┤")
-	fmt.Println("│  \033[33mCommands: /mode auto | /mode manual | exit\033[0m                            │")
+	fmt.Println("│  \033[33m/mode manual|auto|trusted|full  ·  /mode ?  ·  exit\033[0m                 │")
 	fmt.Println("└────────────────────────────────────────────────────────────────────────┘")
 	fmt.Println()
 

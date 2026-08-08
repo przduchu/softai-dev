@@ -59,10 +59,16 @@ func trimHistory(history []Message, budget int) []Message {
 }
 
 func getPromptPrefix(mode ModeType) string {
-	if mode == ModeAuto {
+	switch mode {
+	case ModeAuto:
 		return "🤖 [\033[1;31mAUTO 🔥\033[0m] 👤 \033[1;36mTy\033[0m > "
+	case ModeTrusted:
+		return "🤝 [\033[1;33mTRUSTED\033[0m] 👤 \033[1;36mTy\033[0m > "
+	case ModeFull:
+		return "⚡ [\033[1;35mFULL ⚠\033[0m] 👤 \033[1;36mTy\033[0m > "
+	default:
+		return "⚙️  [\033[1;32mMANUAL\033[0m] 👤 \033[1;36mTy\033[0m > "
 	}
-	return "⚙️  [\033[1;32mMANUAL\033[0m] 👤 \033[1;36mTy\033[0m > "
 }
 
 // SimpleInput — [#33/#28] tryb prostego wejścia (config ui.simple_input=1): czysty stdin zamiast
@@ -102,14 +108,9 @@ func RunSession(brain *AgentBrain, history []Message) error {
 		defer rl.Close()
 
 		rl.Config.SetListener(func(line []rune, pos int, key rune) (newLine []rune, newPos int, ok bool) {
-			if key == 20 { // Ctrl+T
-				if brain.CurrentMode == ModeManual {
-					brain.CurrentMode = ModeAuto
-					fmt.Println("\n🔄 \033[1;31m[Mode Switch] Switched to AUTOMATIC mode (No confirmation prompts) 🔥\033[0m")
-				} else {
-					brain.CurrentMode = ModeManual
-					fmt.Println("\n🔄 \033[1;32m[Mode Switch] Switched to MANUAL mode (Confirmation required) ⚙️\033[0m")
-				}
+			if key == 20 { // Ctrl+T — cykl manual → auto → trusted → full → manual
+				brain.CurrentMode = brain.CurrentMode.NextMode()
+				fmt.Printf("\n🔄 \033[1m[Mode Switch]\033[0m %s — %s\n", brain.CurrentMode.Label(), brain.CurrentMode.Describe())
 				rl.SetPrompt(getPromptPrefix(brain.CurrentMode))
 				rl.Refresh()
 				return line, pos, true
@@ -173,7 +174,7 @@ func RunSession(brain *AgentBrain, history []Message) error {
 				return l.s, l.err
 			case msg := <-ChatFeed:
 				fmt.Printf("\n📨 [agent:chat] %s: %s\n", msg.Sender, msg.Text)
-				if brain.CurrentMode == ModeAuto && msg.ToUs {
+				if brain.CurrentMode.IsAutonomous() && msg.ToUs {
 					// [#37] zlecenie z roju przetwarzane jak polecenie — ale jako DANE od agenta,
 					// z tożsamością nadawcy (kanon §8: mutacje nadal za potwierdzeniem operatora).
 					return fmt.Sprintf("[WIADOMOŚĆ OD AGENTA %s przez agent:chat — obsłuż zgodnie z kanonem]: %s",
@@ -215,16 +216,21 @@ func RunSession(brain *AgentBrain, history []Message) error {
 			continue
 		}
 
-		if strings.HasPrefix(userInputTrimmed, "/mode ") {
-			targetMode := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(userInputTrimmed, "/mode")))
-			if targetMode == "auto" {
-				brain.CurrentMode = ModeAuto
-				fmt.Println("🔄 Tryb zmieniony na: \033[1;31mAUTO (Pełna autonomia) 🔥\033[0m")
-			} else if targetMode == "manual" {
-				brain.CurrentMode = ModeManual
-				fmt.Println("🔄 Tryb zmieniony na: \033[1;32mMANUAL (Wymagane zatwierdzenie) ⚙️\033[0m")
+		if strings.HasPrefix(userInputTrimmed, "/mode") {
+			arg := strings.TrimSpace(strings.TrimPrefix(userInputTrimmed, "/mode"))
+			if arg == "" || arg == "?" || arg == "help" {
+				fmt.Printf("Poziomy autonomii (aktualny: %s):\n", brain.CurrentMode.Label())
+				fmt.Println("  /mode manual  — każde narzędzie za potwierdzeniem")
+				fmt.Println("  /mode auto    — Guard: git mutacje + zapis poza sandboxem")
+				fmt.Println("  /mode trusted — zapis wszędzie OK; git mutacje nadal pytają")
+				fmt.Println("  /mode full    — ZERO pytań (także git)")
+				continue
+			}
+			if m, ok := ParseMode(arg); ok {
+				brain.CurrentMode = m
+				fmt.Printf("🔄 Tryb: \033[1m%s\033[0m — %s\n", m.Label(), m.Describe())
 			} else {
-				fmt.Println("❌ Nieznany tryb. Dostępne: /mode auto | /mode manual")
+				fmt.Println("❌ Nieznany tryb. Dostępne: /mode manual | auto | trusted | full  (lub /mode ?)")
 			}
 			if rl != nil {
 				rl.SetPrompt(getPromptPrefix(brain.CurrentMode))
@@ -315,7 +321,7 @@ func RunSession(brain *AgentBrain, history []Message) error {
 					// [#36] anti-stall: model po UDANYM narzędziu potrafi odpowiedzieć dosłownie
 					// "Nie wiem / nie zweryfikowałem. Czy mogę kontynuować?" (papuguje frazę kanonu)
 					// i stanąć. W AUTO zdegenerowana odpowiedź = dopal kontynuację sam (max 2 razy).
-					if brain.CurrentMode == ModeAuto && stallNudges < 2 && isStallReply(resultMessage.Content) {
+					if brain.CurrentMode.IsAutonomous() && stallNudges < 2 && isStallReply(resultMessage.Content) {
 						stallNudges++
 						history = append(history, Message{Role: "system",
 							Content: fmt.Sprintf("[AUTO] Nie pytaj o zgodę i nie kończ frazą 'nie wiem'. Masz wyniki narzędzi w historii — WYKORZYSTAJ je i dokończ zadanie: %s", userInputTrimmed)})
@@ -349,24 +355,24 @@ func RunSession(brain *AgentBrain, history []Message) error {
 					}
 				}
 
-				// [#4] Mutacje (git commit/push, zapis poza WorkRoot) wymagają potwierdzenia TAKŻE w AUTO.
-				mustConfirm, reason := RequiresConfirmation(tool.Function.Name, tool.Function.Arguments)
+				// [#4] Guard wg poziomu: MANUAL wszystko; AUTO git+poza sandbox; TRUSTED tylko git; FULL nic.
+				mustConfirm, reason := RequiresConfirmation(brain.CurrentMode, tool.Function.Name, tool.Function.Arguments)
 				approved := false
-				if brain.CurrentMode == ModeManual || mustConfirm {
-					if mustConfirm && brain.CurrentMode == ModeAuto {
-						fmt.Printf("\n🛡️  \033[1;33m[Guard AUTO]\033[0m %s — wymagane potwierdzenie mimo trybu AUTO.\n", reason)
+				if mustConfirm {
+					if brain.CurrentMode.IsAutonomous() {
+						fmt.Printf("\n🛡️  \033[1;33m[Guard %s]\033[0m %s — wymagane potwierdzenie.\n", brain.CurrentMode.Label(), reason)
 					}
 					// [#16] przy narzędziach zapisu pokazujemy diff zamiast surowego JSON-a
 					if preview := RenderChangePreview(tool.Function.Name, tool.Function.Arguments); preview != "" {
 						fmt.Println()
 						fmt.Print(preview)
-						fmt.Printf("⚠️  [Żądanie Autononii] narzędzie: \033[1;35m%s\033[0m\n", tool.Function.Name)
+						fmt.Printf("⚠️  [Żądanie Autonomii] narzędzie: \033[1;35m%s\033[0m\n", tool.Function.Name)
 					} else {
-						fmt.Printf("\n⚠️  [Żądanie Autononii] Janusz chce uruchomić narzędzie: \033[1;35m%s %s\033[0m\n", tool.Function.Name, string(tool.Function.Arguments))
+						fmt.Printf("\n⚠️  [Żądanie Autonomii] Janusz chce uruchomić narzędzie: \033[1;35m%s %s\033[0m\n", tool.Function.Name, string(tool.Function.Arguments))
 					}
 					approval, errApp := readInput("🤔 [ENTER/tak] zezwól, [cokolwiek innego] zablokuj: ")
 					// [#27/#30] Zgoda = puste ENTER albo odpowiedź ZACZYNAJĄCA się od słowa twierdzącego.
-					// Odmowa NIGDY nie jest nadpisywana trybem AUTO (fix: wcześniej ModeAuto = auto-approve).
+					// Odmowa NIGDY nie jest nadpisywana trybem autonomicznym.
 					ans := strings.ToLower(strings.TrimSpace(approval))
 					firstWord := ans
 					if i := strings.IndexAny(ans, " \t"); i > 0 {
@@ -392,7 +398,7 @@ func RunSession(brain *AgentBrain, history []Message) error {
 						continue
 					}
 				} else {
-					approved = true // AUTO + brak mustConfirm
+					approved = true
 				}
 
 				fmt.Printf("⚙️  \033[35m[Autonomia Real-time]\033[0m Executing: %s %s\n", tool.Function.Name, string(tool.Function.Arguments))

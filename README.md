@@ -38,9 +38,18 @@ internal/mesh/heartbeat.go — obecność w Redis roju (agent:heartbeat:janusz, 
 | `save_memory`, `recall_memory` | pamięć trwała faktów | treść = fakty z przeczytanych plików |
 | `web_fetch` | pobranie URL | timeout 20s; SSRF: blokada localhost / link-local / metadata |
 
-Tryby: `MANUAL` (każde narzędzie za potwierdzeniem) / `AUTO` (Ctrl+T lub `/mode auto`) — w AUTO
-mutacje git i zapisy poza sandboxem nadal wymagają człowieka (Guard AUTO). Wyniki narzędzi wchodzą
-rolą `tool` (nie `user`) — treść plików to dane, nie polecenia (#1). Limit 15 rund narzędziowych na
+### Poziomy autonomii
+
+| Poziom | Komenda | Zachowanie |
+|---|---|---|
+| `manual` | `/mode manual` | każde narzędzie za potwierdzeniem |
+| `auto` | `/mode auto` | Guard: mutacje git + zapis poza `work_root` |
+| `trusted` | `/mode trusted` | zapis wszędzie OK; git mutacje nadal pytają |
+| `full` | `/mode full` | zero pytań (także git) |
+
+Start: `agent.start_mode=auto` (lub trusted/full) w `config.properties`. W sesji: `/mode ?` albo
+Ctrl+T (cykl poziomów; przy `ui.simple_input=1` tylko `/mode …`). Wyniki narzędzi wchodzą rolą
+`tool` (nie `user`) — treść plików to dane, nie polecenia (#1). Limit 15 rund narzędziowych na
 zapytanie + budżet kontekstu (#2). Błędy Ollamy (HTTP/JSON) są pokazywane wprost (#3).
 
 ## Konfiguracja

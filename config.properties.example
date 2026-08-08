@@ -22,7 +22,10 @@ github.private_key_path=/sciezka/do/klucza.private-key.pem
 # Mapa srodowiska (przyklad)
 agent.context=Projekty leza w /sciezka/do/projektow/...
 
-# Proste wejscie (bez readline)
+# Poziom autonomii przy starcie: manual | auto | trusted | full
+agent.start_mode=auto
+
+# Proste wejscie (bez readline) — wtedy Ctrl+T niedostępne, użyj /mode …
 ui.simple_input=1
 
 # Opt-in: nasłuch agent:chat + idle study (wymaga ui.simple_input=1)
