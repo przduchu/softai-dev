@@ -26,6 +26,7 @@ func handleSlashCommand(brain *AgentBrain, history *[]Message, input string) (bo
   /model list | /model set <nazwa>
   /think on|off
   /compact          — streszcz historię (LLM)
+  /thread [list|new|switch|rename|delete|…]  — wątki + pamięć ~/.softai
   /session new [id] | list | load <id> | save
   /resume           — wczytaj last.json
   /budget [N]       — limit rund narzędzi (0=domyślny 100)
@@ -154,6 +155,118 @@ func handleSlashCommand(brain *AgentBrain, history *[]Message, input string) (bo
 		brain.RoundBudget = n
 		fmt.Printf("📊 Budżet rund → %d\n", n)
 		return true, nil
+
+	case "/thread", "/watek", "/wątek":
+		return handleThreadCommand(brain, history, arg)
 	}
 	return false, nil
+}
+
+func handleThreadCommand(brain *AgentBrain, history *[]Message, arg string) (bool, []Message) {
+	sub := strings.Fields(arg)
+	if len(sub) == 0 || sub[0] == "?" || sub[0] == "help" {
+		title := CurrentThreadID
+		if m, err := readThreadMeta(CurrentThreadID); err == nil && m.Title != "" {
+			title = m.Title
+		}
+		fmt.Printf("Wątek: \033[1;34m%s\033[0m (%s)\n", CurrentThreadID, title)
+		fmt.Printf("Pamięć: %s\n", ThreadMemoryDir())
+		fmt.Println("  /thread list")
+		fmt.Println("  /thread new <id> [tytuł…]     — utwórz i przełącz")
+		fmt.Println("  /thread switch <id>           — przełącz (historia+pamięć)")
+		fmt.Println("  /thread rename <tytuł…>")
+		fmt.Println("  /thread delete <id>")
+		fmt.Println("  /thread <id>                  — skrót = switch")
+		return true, nil
+	}
+
+	switch sub[0] {
+	case "list", "ls":
+		list, err := ListThreads()
+		if err != nil {
+			fmt.Printf("❌ %v\n", err)
+			return true, nil
+		}
+		if len(list) == 0 {
+			fmt.Println("(brak wątków)")
+			return true, nil
+		}
+		fmt.Println("Wątki (~/.softai/threads):")
+		for _, t := range list {
+			mark := ""
+			if t.ID == CurrentThreadID {
+				mark = " ← aktywny"
+			}
+			fmt.Printf("  - %-24s %s%s\n", t.ID, t.Title, mark)
+		}
+		return true, nil
+
+	case "new", "create":
+		if len(sub) < 2 {
+			fmt.Println("Użycie: /thread new <id> [tytuł…]")
+			return true, nil
+		}
+		id := sub[1]
+		title := strings.Join(sub[2:], " ")
+		SaveThreadHistory(*history)
+		newID, err := CreateThread(id, title, true)
+		if err != nil {
+			fmt.Printf("❌ %v\n", err)
+			return true, nil
+		}
+		out := ApplyThreadToBrainHistory(brain, []Message{{Role: "system", Content: ""}})
+		fmt.Printf("🆕 Wątek \033[1;34m%s\033[0m — świeża historia, pamięć w %s\n", newID, ThreadMemoryDir())
+		return true, out
+
+	case "switch", "use", "go":
+		if len(sub) < 2 {
+			fmt.Println("Użycie: /thread switch <id>")
+			return true, nil
+		}
+		newH, err := SwitchThread(brain, *history, sub[1])
+		if err != nil {
+			fmt.Printf("❌ %v\n", err)
+			return true, nil
+		}
+		fmt.Printf("🔀 Wątek → \033[1;34m%s\033[0m (%d msg, pamięć: %s)\n",
+			CurrentThreadID, len(newH)-1, ThreadMemoryDir())
+		return true, newH
+
+	case "rename":
+		title := strings.TrimSpace(strings.Join(sub[1:], " "))
+		if title == "" {
+			fmt.Println("Użycie: /thread rename <tytuł>")
+			return true, nil
+		}
+		if err := RenameThread(title); err != nil {
+			fmt.Printf("❌ %v\n", err)
+			return true, nil
+		}
+		*history = ApplyThreadToBrainHistory(brain, *history)
+		fmt.Printf("✏️  Tytuł wątku %s → %s\n", CurrentThreadID, title)
+		return true, *history
+
+	case "delete", "rm":
+		if len(sub) < 2 {
+			fmt.Println("Użycie: /thread delete <id>")
+			return true, nil
+		}
+		if err := DeleteThread(sub[1]); err != nil {
+			fmt.Printf("❌ %v\n", err)
+			return true, nil
+		}
+		fmt.Printf("🗑️  Usunięto wątek %s\n", sanitizeSessionID(sub[1]))
+		return true, nil
+
+	default:
+		// /thread <id> = switch
+		newH, err := SwitchThread(brain, *history, sub[0])
+		if err != nil {
+			fmt.Printf("❌ %v\n", err)
+			fmt.Println("Użycie: /thread list|new|switch|rename|delete")
+			return true, nil
+		}
+		fmt.Printf("🔀 Wątek → \033[1;34m%s\033[0m (%d msg)\n", CurrentThreadID, len(newH)-1)
+		return true, newH
+	}
 }

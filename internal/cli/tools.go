@@ -187,7 +187,7 @@ var AgentTools = []Tool{
 		Type: "function",
 		Function: FunctionDesc{
 			Name:        "save_memory",
-			Description: "Zapamiętuje FAKT na stałe (przetrwa restart). Używaj gdy operator mówi 'zapamiętaj' albo odkryjesz coś trwale ważnego o projekcie/zespole.",
+			Description: "Zapamiętuje FAKT w pamięci AKTYWNEGO wątku (~/.softai/threads/<id>/memory). Przetrwa restart i /thread switch z powrotem.",
 			Parameters: Parameters{
 				Type: "object",
 				Properties: map[string]Property{
@@ -203,7 +203,7 @@ var AgentTools = []Tool{
 		Type: "function",
 		Function: FunctionDesc{
 			Name:        "recall_memory",
-			Description: "Odczytuje pełną treść zapamiętanego faktu po nazwie (indeks faktów masz w prompcie, sekcja PAMIĘĆ).",
+			Description: "Odczytuje pełną treść faktu z pamięci aktywnego wątku (indeks w prompcie, sekcja PAMIĘĆ).",
 			Parameters: Parameters{
 				Type: "object",
 				Properties: map[string]Property{

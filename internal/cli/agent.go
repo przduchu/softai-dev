@@ -78,15 +78,19 @@ func trimHistory(history []Message, budget int) []Message {
 }
 
 func getPromptPrefix(mode ModeType) string {
+	th := CurrentThreadID
+	if th == "" {
+		th = "default"
+	}
 	switch mode {
 	case ModeAuto:
-		return "🤖 [\033[1;31mAUTO 🔥\033[0m] 👤 \033[1;36mTy\033[0m > "
+		return fmt.Sprintf("🤖 [\033[1;31mAUTO 🔥\033[0m|\033[1;34m%s\033[0m] 👤 \033[1;36mTy\033[0m > ", th)
 	case ModeTrusted:
-		return "🤝 [\033[1;33mTRUSTED\033[0m] 👤 \033[1;36mTy\033[0m > "
+		return fmt.Sprintf("🤝 [\033[1;33mTRUSTED\033[0m|\033[1;34m%s\033[0m] 👤 \033[1;36mTy\033[0m > ", th)
 	case ModeFull:
-		return "⚡ [\033[1;35mFULL ⚠\033[0m] 👤 \033[1;36mTy\033[0m > "
+		return fmt.Sprintf("⚡ [\033[1;35mFULL ⚠\033[0m|\033[1;34m%s\033[0m] 👤 \033[1;36mTy\033[0m > ", th)
 	default:
-		return "⚙️  [\033[1;32mMANUAL\033[0m] 👤 \033[1;36mTy\033[0m > "
+		return fmt.Sprintf("⚙️  [\033[1;32mMANUAL\033[0m|\033[1;34m%s\033[0m] 👤 \033[1;36mTy\033[0m > ", th)
 	}
 }
 
@@ -483,6 +487,9 @@ func RunSession(brain *AgentBrain, history []Message) error {
 				executedTools++
 				fmt.Printf("⚙️  \033[35m[Autonomia Real-time]\033[0m Executing: %s %s\n", tool.Function.Name, string(tool.Function.Arguments))
 				toolResult := executeTool(brain, tool.Function.Name, tool.Function.Arguments, approved)
+				if tool.Function.Name == "save_memory" && !strings.HasPrefix(toolResult, "Błąd") {
+					history = ApplyThreadToBrainHistory(brain, history)
+				}
 
 				// [#1] wynik narzędzia jako role:"tool" (format treningowy qwen; treść pliku przestaje
 				// wchodzić kanałem operatora = zamknięcie wektora prompt-injection przez read_file)

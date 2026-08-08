@@ -61,10 +61,12 @@ func main() {
 		systemPromptText += "\n\n=== KONTEKST ŚRODOWISKA ===\n" + agentCtx
 	}
 
-	// [#12/F2] Pamięć trwała: indeks faktów (~/.janusz/memory/MEMORY.md) ładowany do promptu przy starcie.
-	if memIdx := cli.LoadMemoryIndex(); memIdx != "" {
-		systemPromptText += "\n\n=== PAMIĘĆ (fakty zapisane wcześniej; pełna treść: recall_memory) ===\n" + memIdx
+	// ~/.softai — wątki + pamięć per wątek (migracja ze starego ~/.janusz/memory).
+	if err := cli.InitSoftAI(p.GetString("agent.softai_root", "")); err != nil {
+		fmt.Printf("⚠️  InitSoftAI: %v — kontynuuję bez wątków.\n", err)
 	}
+	cli.BaseSystemPrompt = systemPromptText
+	systemPromptText = cli.SystemPromptWithThreadMemory(cli.BaseSystemPrompt)
 
 	redisPrimary := p.GetString("redis.url", "192.168.1.25:6379")
 	redisFallback := p.GetString("redis.url_fallback", "100.93.203.54:6379")
@@ -129,8 +131,9 @@ func main() {
 	fmt.Printf("│  \033[1mAutonomy:\033[0m     %-54s │\n", startMode.Label()+" — "+startMode.Describe())
 	fmt.Printf("│  \033[1mTools Extra:\033[0m  %-54s │\n", toolsExtra)
 	fmt.Printf("│  \033[1mTools Count:\033[0m  %-54d │\n", len(activeTools))
+	fmt.Printf("│  \033[1mThread:\033[0m       %-54s │\n", cli.CurrentThreadID+" → ~/.softai/threads/…")
 	fmt.Println("├────────────────────────────────────────────────────────────────────────┤")
-	fmt.Println("│  \033[33m/help · /model · /session · /mode · /think · /compact · exit\033[0m       │")
+	fmt.Println("│  \033[33m/help · /thread · /model · /session · /mode · /think · exit\033[0m       │")
 	fmt.Println("└────────────────────────────────────────────────────────────────────────┘")
 	fmt.Println()
 

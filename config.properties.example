@@ -18,6 +18,8 @@ agent.system_prompt=Jesteś Janusz — autonomiczny inżynier oprogramowania i k
 # Sandbox zapisu + baza rewrite prefiksu documents/
 # agent.work_root=/sciezka/do/projektu
 # agent.documents_root=/sciezka/do/Documents
+# Wątki + pamięć per wątek (domyślnie ~/.softai)
+# agent.softai_root=/sciezka/do/.softai
 
 # Tożsamość i autoryzacja aplikacji Janusz
 github.app_id=<APP_ID>

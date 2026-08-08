@@ -124,7 +124,7 @@ func RegistryRequiresConfirm(name string) (bool, string) {
 		case "execute_git_command", "write_file", "edit_file", "github_write":
 			return false, "" // obsłużone w guardReason szczegółowo
 		case "save_memory":
-			// Lokalna wiedza ~/.janusz/memory — w AUTO/TRUSTED bez Guard (nie git/GitHub/sandbox projektu).
+			// Lokalna wiedza ~/.softai/threads/<id>/memory — w AUTO/TRUSTED bez Guard.
 			return false, ""
 		}
 		return true, "narzędzie klasy mutate ("+name+")"

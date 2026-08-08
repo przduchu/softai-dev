@@ -14,8 +14,9 @@ internal/cli/tools.go      — rejestr narzędzi + executeTool (Adapter/ACL) + f
 internal/cli/toolsafety.go — polityka: sandbox zapisu (WorkRoot), allowlista run_command, git read-only vs mutacje
 internal/cli/fsscan.go     — fuzzy-znajdowanie katalogów (Levenshtein, fast/deep scan)
 internal/cli/search.go     — grep_content / glob_files
-internal/cli/memory.go     — save_memory / recall_memory (~/.janusz/memory)
-internal/cli/sessions.go   — trwałość historii sesji
+internal/cli/memory.go     — save_memory / recall_memory (per wątek ~/.softai/threads/<id>/memory)
+internal/cli/softai.go     — wątki CLI: ~/.softai, /thread new|switch|list
+internal/cli/sessions.go   — trwałość historii sesji (+ history.json wątku)
 internal/cli/chatlisten.go — nasłuch agent:chat (Redis Streams, opt-in)
 internal/cli/webfetch.go   — web_fetch
 internal/cli/github_cli.go — GitHub przez gh CLI (odczyt + mutacje z Guard)
@@ -37,7 +38,7 @@ internal/mesh/heartbeat.go — obecność w Redis roju (agent:heartbeat:janusz, 
 | `execute_git_command` | git (+opcjonalny `repo` → `git -C`) | read-only wolne; **mutacje: Guard AUTO/TRUSTED** |
 | `github_issues` | odczyt issues/PR/diff/checks/`gh auth status` | wymaga `gh auth login` (Win/Linux/macOS) |
 | `github_write` | `pr_create`, `issue_create`, `comment`, `pr_merge` | **Guard** jak mutacje git |
-| `save_memory`, `recall_memory` | pamięć trwała faktów | treść = fakty z przeczytanych plików |
+| `save_memory`, `recall_memory` | pamięć faktów **per wątek** | `~/.softai/threads/<id>/memory` |
 | `web_fetch` | pobranie URL | timeout 20s; SSRF: blokada localhost / link-local / metadata |
 | `web_search` | DuckDuckGo HTML (2C, `tools_extra=search`) | network |
 | `code_search` | `rg` lub fallback `grep_content` | read |
@@ -45,7 +46,21 @@ internal/mesh/heartbeat.go — obecność w Redis roju (agent:heartbeat:janusz, 
 | `browser_open` | systemowa przeglądarka | **Guard** (mutate) |
 | `mcp_call` | MCP stdio (`mcp.servers`, opt-in) | **Guard** |
 
-Komendy CLI (2C): `/help` `/model list|set` `/think on|off` `/compact` `/session new|list|load|save` `/budget N`.
+Komendy CLI: `/help` `/thread` `/model` `/think` `/compact` `/session` `/budget N`.
+
+### Wątki (`~/.softai`)
+
+```
+~/.softai/
+  active_thread
+  threads/<id>/
+    meta.json
+    history.json
+    memory/MEMORY.md   # indeks w prompcie
+    memory/<fakt>.md   # treść (recall_memory)
+```
+
+`/thread new analiza-x Tytuł` · `/thread switch analiza-x` · `/thread list` · `/thread rename …`
 
 ### Poziomy autonomii
 

@@ -1,8 +1,8 @@
 package cli
 
-// [#12/F2] Pamięć trwała FAKTÓW (wzorzec Claude'a): ~/.janusz/memory/ — jeden fakt = jeden plik .md,
-// MEMORY.md = indeks (jedna linia na fakt) doklejany do promptu systemowego przy starcie.
-// Osobne od sesji (#17): sesja = rozmowa, pamięć = wiedza przenoszona między rozmowami.
+// [#12/F2] Pamięć trwała FAKTÓW per wątek: ~/.softai/threads/<id>/memory/
+// MEMORY.md = indeks (jedna linia na fakt) doklejany do promptu przy starcie / przełączeniu wątku.
+// Osobne od historii wątku: history.json = rozmowa, memory/ = wiedza przenoszona w wątku.
 
 import (
 	"fmt"
@@ -13,11 +13,7 @@ import (
 )
 
 func memoryDir() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		home = "."
-	}
-	return filepath.Join(home, ".janusz", "memory")
+	return ThreadMemoryDir()
 }
 
 // LoadMemoryIndex zwraca zawartość MEMORY.md (indeks faktów) lub "" gdy brak.
@@ -86,7 +82,9 @@ func saveMemory(name, hook, content string) string {
 	if existed == nil {
 		verb = "zaktualizowany"
 	}
-	return fmt.Sprintf("Fakt '%s' %s (%s). Indeks odświeżony — załaduje się przy następnym starcie; w tej sesji już go znasz z rozmowy.", name, verb, path)
+	return fmt.Sprintf(
+		"Fakt '%s' %s w wątku %s (%s). Indeks w prompcie odśwież przy /thread switch lub restarcie; w tej sesji już go znasz.",
+		name, verb, CurrentThreadID, path)
 }
 
 // recallMemory czyta pełną treść zapamiętanego faktu.
@@ -97,7 +95,7 @@ func recallMemory(name string) string {
 	}
 	data, err := os.ReadFile(filepath.Join(memoryDir(), name+".md"))
 	if err != nil {
-		return fmt.Sprintf("Brak faktu '%s' (%v). Indeks dostępnych: patrz sekcja PAMIĘĆ w prompcie. To NIE jest błąd ani powód do zatrzymania — kontynuuj zadanie bez tej pamięci.", name, err)
+		return fmt.Sprintf("Brak faktu '%s' w wątku %s (%v). Indeks: sekcja PAMIĘĆ. Kontynuuj bez tej pamięci.", name, CurrentThreadID, err)
 	}
 	return string(data)
 }
