@@ -316,6 +316,18 @@ func normalizeToolArgs(name string, args map[string]string) map[string]string {
 		aliasFill("number", "num", "id", "pr", "issue")
 		aliasFill("base", "target", "into")
 		aliasFill("head", "from", "source", "branch")
+	case "web_search":
+		aliasFill("query", "q", "search", "text", "phrase")
+	case "code_search":
+		aliasFill("pattern", "query", "q", "regex")
+		aliasFill("path", "dir", "directory", "root")
+		aliasFill("glob", "filter", "include")
+	case "browser_snapshot", "browser_open":
+		aliasFill("url", "uri", "link", "href")
+	case "mcp_call":
+		aliasFill("server", "mcp", "name")
+		aliasFill("tool", "method", "fn")
+		aliasFill("arguments_json", "arguments", "args", "params")
 	}
 	return args
 }
@@ -464,6 +476,17 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage, confir
 
 	case "github_write": // mutacje przez gh — Guard w toolsafety
 		return githubWrite(args)
+
+	case "web_search":
+		return webSearch(args["query"])
+	case "code_search":
+		return codeSearch(args["path"], args["pattern"], args["glob"])
+	case "browser_snapshot":
+		return browserSnapshot(args["url"])
+	case "browser_open":
+		return browserOpen(args["url"])
+	case "mcp_call":
+		return mcpCall(args["server"], args["tool"], args["arguments_json"])
 
 	case "save_memory": // [#12/F2]
 		return saveMemory(args["name"], args["hook"], args["content"])

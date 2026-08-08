@@ -72,14 +72,26 @@ func main() {
 		startMode = cli.ModeManual
 	}
 
+	// C1/C2/C3/C4 — ekstra toolse (search,browser,mcp|all)
+	toolsExtra := p.GetString("agent.tools_extra", "search,browser")
+	cli.InitToolRegistry(toolsExtra)
+	cli.InitMCP(p.GetString("mcp.servers", ""))
+	activeTools := cli.ActiveTools()
+	if toolsExtra != "" {
+		systemPromptText += "\n\n=== EXTRA TOOLS (2C) ===\nWłączone grupy: " + toolsExtra +
+			". Dostępne m.in. web_search, code_search, browser_snapshot, browser_open, mcp_call (jeśli mcp)."
+	}
+
 	brain := &cli.AgentBrain{
 		Model:          activeModel,
 		OllamaURL:      ollamaURL,
 		SystemPrompt:   systemPromptText,
-		Tools:          cli.AgentTools,
+		Tools:          activeTools,
 		AppID:          ghAppID,
 		PrivateKeyPath: ghKeyPath,
 		CurrentMode:    startMode,
+		ShowThink:      p.GetString("ui.show_think", "1") != "0",
+		RoundBudget:    p.GetInt("agent.round_budget", 0),
 	}
 
 	redisConn := mesh.Connect(redisPrimary, redisFallback)
@@ -110,8 +122,10 @@ func main() {
 	fmt.Printf("│  \033[1mDomain Mesh:\033[0m   %-54s │\n", p.GetString("agent.domain", "pl.softai.dev.cli"))
 	fmt.Printf("│  \033[1mRedis Pulse:\033[0m   %-54s │\n", redisConn.Label)
 	fmt.Printf("│  \033[1mAutonomy:\033[0m     %-54s │\n", startMode.Label()+" — "+startMode.Describe())
+	fmt.Printf("│  \033[1mTools Extra:\033[0m  %-54s │\n", toolsExtra)
+	fmt.Printf("│  \033[1mTools Count:\033[0m  %-54d │\n", len(activeTools))
 	fmt.Println("├────────────────────────────────────────────────────────────────────────┤")
-	fmt.Println("│  \033[33m/mode manual|auto|trusted|full  ·  /mode ?  ·  exit\033[0m                 │")
+	fmt.Println("│  \033[33m/help · /model · /session · /mode · /think · /compact · exit\033[0m       │")
 	fmt.Println("└────────────────────────────────────────────────────────────────────────┘")
 	fmt.Println()
 

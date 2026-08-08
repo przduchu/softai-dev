@@ -251,9 +251,9 @@ func RunSession(brain *AgentBrain, history []Message) error {
 			if arg == "" || arg == "?" || arg == "help" {
 				fmt.Printf("Poziomy autonomii (aktualny: %s):\n", brain.CurrentMode.Label())
 				fmt.Println("  /mode manual  — każde narzędzie za potwierdzeniem")
-				fmt.Println("  /mode auto    — Guard: git mutacje + zapis poza sandboxem")
-				fmt.Println("  /mode trusted — zapis wszędzie OK; git mutacje nadal pytają")
-				fmt.Println("  /mode full    — ZERO pytań (także git)")
+				fmt.Println("  /mode auto    — Guard: git/github + zapis poza sandboxem")
+				fmt.Println("  /mode trusted — zapis wszędzie OK; git/github nadal pytają")
+				fmt.Println("  /mode full    — ZERO pytań (także git/github)")
 				continue
 			}
 			if m, ok := ParseMode(arg); ok {
@@ -261,6 +261,18 @@ func RunSession(brain *AgentBrain, history []Message) error {
 				fmt.Printf("🔄 Tryb: \033[1m%s\033[0m — %s\n", m.Label(), m.Describe())
 			} else {
 				fmt.Println("❌ Nieznany tryb. Dostępne: /mode manual | auto | trusted | full  (lub /mode ?)")
+			}
+			if rl != nil {
+				rl.SetPrompt(getPromptPrefix(brain.CurrentMode))
+				rl.Refresh()
+			}
+			continue
+		}
+
+		// C5 — komendy interakcji z modelem / sesją
+		if handled, newHist := handleSlashCommand(brain, &history, userInputTrimmed); handled {
+			if newHist != nil {
+				history = newHist
 			}
 			if rl != nil {
 				rl.SetPrompt(getPromptPrefix(brain.CurrentMode))
@@ -279,11 +291,15 @@ func RunSession(brain *AgentBrain, history []Message) error {
 
 		// [#2] Pętla rund narzędziowych z twardym limitem (zapętlony model nie kręci się w nieskończoność).
 		stallNudges := 0 // [#36] licznik dopaleń anti-stall per zapytanie
+		roundLimit := maxToolRounds
+		if brain.RoundBudget > 0 {
+			roundLimit = brain.RoundBudget
+		}
 		for round := 0; ; round++ {
-			if round >= maxToolRounds {
-				fmt.Printf("\n⛔ \033[1;33m[Limit rund]\033[0m Osiągnięto %d rund narzędziowych dla jednego zapytania — przerywam pętlę.\n\n", maxToolRounds)
+			if round >= roundLimit {
+				fmt.Printf("\n⛔ \033[1;33m[Limit rund]\033[0m Osiągnięto %d rund narzędziowych dla jednego zapytania — przerywam pętlę.\n\n", roundLimit)
 				history = append(history, Message{Role: "system",
-					Content: fmt.Sprintf("[LIMIT]: przerwano po %d rundach narzędziowych. Podsumuj dotychczasowe wyniki.", maxToolRounds)})
+					Content: fmt.Sprintf("[LIMIT]: przerwano po %d rundach narzędziowych. Podsumuj dotychczasowe wyniki.", roundLimit)})
 				break
 			}
 			history = trimHistory(history, historyCharBudget) // [#2] budżet kontekstu
@@ -297,37 +313,46 @@ func RunSession(brain *AgentBrain, history []Message) error {
 			holding := true
 			suppress := false
 
-			fmt.Print("🤔 \033[1;30m[Janusz analizuje kontekst...]\033[0m\r")
+			if brain.ShowThink {
+				fmt.Print("🤔 \033[1;30m[Janusz analizuje kontekst...]\033[0m\r")
+			}
 
-			resultMessage, err := brain.Think(history, func(delta string) {
-				if !printedPrefix {
-					fmt.Print("\033[K") // Wyczyszczenie linii "Janusz analizuje"
-				}
-				if suppress {
-					return
-				}
-				if holding {
-					holdBuffer += delta
-					trimmed := strings.TrimLeft(holdBuffer, " \t\r\n`")
-					if trimmed == "" || strings.HasPrefix("json", strings.ToLower(trimmed)) {
-						return // za mało danych, żeby rozstrzygnąć (może być ```json)
+			var onDelta func(string)
+			if brain.ShowThink {
+				onDelta = func(delta string) {
+					if !printedPrefix {
+						fmt.Print("\033[K")
 					}
-					if trimmed[0] == '{' || trimmed[0] == '[' {
-						suppress = true // intencja narzędziowa — nie zaśmiecamy ekranu surowym JSON-em
+					if suppress {
 						return
 					}
-					holding = false
-					fmt.Print("🤖 \033[1;32mJanusz\033[0m > ")
-					printedPrefix = true
-					fmt.Print(holdBuffer)
-					return
+					if holding {
+						holdBuffer += delta
+						trimmed := strings.TrimLeft(holdBuffer, " \t\r\n`")
+						if trimmed == "" || strings.HasPrefix("json", strings.ToLower(trimmed)) {
+							return
+						}
+						if trimmed[0] == '{' || trimmed[0] == '[' {
+							suppress = true
+							return
+						}
+						holding = false
+						fmt.Print("🤖 \033[1;32mJanusz\033[0m > ")
+						printedPrefix = true
+						fmt.Print(holdBuffer)
+						return
+					}
+					fmt.Print(delta)
 				}
-				fmt.Print(delta)
-			})
-			if !printedPrefix {
-				fmt.Print("\033[K")
-			} else {
-				fmt.Println()
+			}
+
+			resultMessage, err := brain.Think(history, onDelta)
+			if brain.ShowThink {
+				if !printedPrefix {
+					fmt.Print("\033[K")
+				} else {
+					fmt.Println()
+				}
 			}
 			if err != nil {
 				// [#3] pokazujemy przyczynę (HTTP status/treść błędu Ollamy), nie generyczny komunikat
@@ -347,8 +372,13 @@ func RunSession(brain *AgentBrain, history []Message) error {
 
 			if len(callsToExecute) == 0 {
 				if resultMessage.Content != "" {
-					// [#15] treść już wydrukowana na żywo przez onDelta — tylko odstęp + historia
-					fmt.Println()
+					// [#15] przy ShowThink treść już na ekranie; przy /think off — drukuj teraz
+					if !brain.ShowThink || !printedPrefix {
+						fmt.Print("🤖 \033[1;32mJanusz\033[0m > ")
+						fmt.Println(resultMessage.Content)
+					} else {
+						fmt.Println()
+					}
 					history = append(history, resultMessage)
 					// [#36] anti-stall: model po UDANYM narzędziu potrafi odpowiedzieć dosłownie
 					// "Nie wiem / nie zweryfikowałem. Czy mogę kontynuować?" (papuguje frazę kanonu)

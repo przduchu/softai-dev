@@ -39,6 +39,13 @@ internal/mesh/heartbeat.go — obecność w Redis roju (agent:heartbeat:janusz, 
 | `github_write` | `pr_create`, `issue_create`, `comment`, `pr_merge` | **Guard** jak mutacje git |
 | `save_memory`, `recall_memory` | pamięć trwała faktów | treść = fakty z przeczytanych plików |
 | `web_fetch` | pobranie URL | timeout 20s; SSRF: blokada localhost / link-local / metadata |
+| `web_search` | DuckDuckGo HTML (2C, `tools_extra=search`) | network |
+| `code_search` | `rg` lub fallback `grep_content` | read |
+| `browser_snapshot` | title/nagłówki/linki strony | network + SSRF |
+| `browser_open` | systemowa przeglądarka | **Guard** (mutate) |
+| `mcp_call` | MCP stdio (`mcp.servers`, opt-in) | **Guard** |
+
+Komendy CLI (2C): `/help` `/model list|set` `/think on|off` `/compact` `/session new|list|load|save` `/budget N`.
 
 ### Poziomy autonomii
 
@@ -61,7 +68,21 @@ zapytanie + budżet kontekstu (#2). Błędy Ollamy (HTTP/JSON) są pokazywane wp
 godzinach sesji; dedykowany port 11435 przy drugim GPU — issue #7**), `ollama.model`,
 `agent.system_prompt`, `agent.work_root` (sandbox zapisu), `agent.documents_root` (rewrite `documents/`),
 `redis.url` (primary, zwykle LAN Fedora), `redis.url_fallback` (Tailscale host `fedora`),
+`agent.tools_extra` (`search,browser` lub `all`), `mcp.servers`, `ui.show_think`,
 `github.app_id`, `github.private_key_path`.
+
+### Zależności zewnętrzne
+
+| Narzędzie | Potrzebne do | OS |
+|---|---|---|
+| Go ≥ 1.24 | build | Win/Linux/macOS |
+| Ollama | LLM | dowolny host z API |
+| `gh` | GitHub read/write | Win/Linux/macOS (`gh auth login`) |
+| `rg` (opcjonalnie) | szybszy `code_search` | Win/Linux/macOS |
+| Redis (opcjonalnie) | heartbeat / agent:chat | LAN/Tailscale |
+| Node/`npx` (opcjonalnie) | serwery MCP | gdy `mcp.servers=…` |
+
+CI: GitHub Actions — test + build matrix 6× OS/arch (`.github/workflows/ci.yml`).
 
 ### Redis (LAN → Tailscale)
 

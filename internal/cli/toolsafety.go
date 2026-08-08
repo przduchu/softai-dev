@@ -107,6 +107,10 @@ func guardReason(name string, args map[string]string) (bool, string) {
 		if !withinWorkRoot(args["path"]) {
 			return true, fmt.Sprintf("zapis POZA katalogiem roboczym %s", WorkRoot)
 		}
+	case "browser_open", "mcp_call":
+		if must, reason := RegistryRequiresConfirm(name); must {
+			return true, reason
+		}
 	}
 	return false, ""
 }
@@ -128,9 +132,12 @@ func RequiresConfirmation(mode ModeType, name string, argsRaw json.RawMessage) (
 	args := normalizeToolArgs(name, coerceArgsMap(argsRaw))
 	must, reason := guardReason(name, args)
 	if !must {
+		if must2, reason2 := RegistryRequiresConfirm(name); must2 {
+			return true, reason2
+		}
 		return false, ""
 	}
-	// TRUSTED: zapis poza WorkRoot przepuszczamy; git/github mutacje nadal Guard.
+	// TRUSTED: zapis poza WorkRoot przepuszczamy; git/github/mutate nadal Guard.
 	if mode == ModeTrusted && (name == "write_file" || name == "edit_file") {
 		return false, ""
 	}

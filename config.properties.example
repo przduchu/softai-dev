@@ -25,8 +25,15 @@ agent.context=Projekty leza w /sciezka/do/projektow/...
 # Poziom autonomii przy starcie: manual | auto | trusted | full
 agent.start_mode=auto
 
+# 2C: ekstra toolse (csv): search,browser,mcp | all
+agent.tools_extra=search,browser
+# mcp.servers=fs:npx -y @modelcontextprotocol/server-filesystem /tmp
+# agent.round_budget=15
+
 # Proste wejscie (bez readline) — wtedy Ctrl+T niedostępne, użyj /mode …
 ui.simple_input=1
+# ui.show_think=1
+
 
 # Opt-in: nasłuch agent:chat + idle study (wymaga ui.simple_input=1)
 # agent.redis_listen=1

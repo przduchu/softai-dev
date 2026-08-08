@@ -159,6 +159,85 @@ type AgentBrain struct {
 	AppID          string
 	PrivateKeyPath string
 	CurrentMode    ModeType
+	ShowThink      bool // C5: /think on|off — stream tokenów na terminal (default true)
+	RoundBudget    int  // C5: max rund tool/query (0 = maxToolRounds)
+}
+
+// TagsURL — endpoint /api/tags z bazowego ollama.url (.../api/chat → .../api/tags).
+func (b *AgentBrain) TagsURL() string {
+	u := b.OllamaURL
+	if i := strings.Index(u, "/api/"); i >= 0 {
+		return u[:i] + "/api/tags"
+	}
+	return strings.TrimRight(u, "/") + "/api/tags"
+}
+
+// ListModels — lista modeli Ollamy.
+func (b *AgentBrain) ListModels() (string, error) {
+	resp, err := ollamaHTTPClient.Get(b.TagsURL())
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 256*1024))
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	var parsed struct {
+		Models []struct {
+			Name string `json:"name"`
+		} `json:"models"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return "", err
+	}
+	if len(parsed.Models) == 0 {
+		return "(brak modeli — ollama pull …)", nil
+	}
+	var names []string
+	for _, m := range parsed.Models {
+		mark := ""
+		if m.Name == b.Model {
+			mark = "  ← aktywny"
+		}
+		names = append(names, "- "+m.Name+mark)
+	}
+	return strings.Join(names, "\n"), nil
+}
+
+// CompactHistory — C5: prosi LLM o streszczenie (bez tools), zostawia system + summary.
+func (b *AgentBrain) CompactHistory(history []Message) ([]Message, error) {
+	if len(history) < 3 {
+		return history, nil
+	}
+	sys := history[0]
+	var sb strings.Builder
+	sb.WriteString("Streść poniższą rozmowę po polsku w 8–15 zdaniach: cele, decyzje, ścieżki plików, otwarte zadania. Bez ozdobników.\n\n")
+	for _, m := range history[1:] {
+		sb.WriteString(m.Role)
+		sb.WriteString(": ")
+		if len(m.Content) > 800 {
+			sb.WriteString(m.Content[:800])
+			sb.WriteString("…")
+		} else {
+			sb.WriteString(m.Content)
+		}
+		sb.WriteString("\n")
+	}
+	tmpTools := b.Tools
+	b.Tools = nil
+	msg, err := b.Think([]Message{
+		{Role: "system", Content: "Jesteś streszczaczem kontekstu. Odpowiadasz samym streszczeniem."},
+		{Role: "user", Content: sb.String()},
+	}, nil)
+	b.Tools = tmpTools
+	if err != nil {
+		return history, err
+	}
+	return []Message{
+		sys,
+		{Role: "user", Content: "[STRESZCZENIE SESJI — kontynuuj pracę z tym kontekstem]\n" + msg.Content},
+	}, nil
 }
 
 // Think — [#15] streaming: fragmenty treści lecą do onDelta NA ŻYWO (token-po-tokenie w terminalu),
