@@ -94,9 +94,45 @@ func scanNearbyCandidatesDeep() []string {
 	return candidates
 }
 
-func fuzzyFindDirectories(brain *AgentBrain, phrase string, deep bool) []string {
+// pickFuzzyMatch — wybiera najlepszy katalog wg Levenshteina / substring.
+// Przy braku sensownego dopasowania zwraca "" (NIE odległy miss — wcześniej zawsze zwracało bestMatch).
+func pickFuzzyMatch(phrase string, candidates []string) (match string, dist int) {
 	cleanPhrase := strings.ToLower(strings.TrimSpace(phrase))
+	if cleanPhrase == "" || len(candidates) == 0 {
+		return "", -1
+	}
 
+	// Substring (np. "trader" ⊂ "trader-core") — silniejsze niż odległy Levenshtein.
+	for _, path := range candidates {
+		baseName := strings.ToLower(filepath.Base(path))
+		if baseName == cleanPhrase || strings.Contains(baseName, cleanPhrase) {
+			return path, 0
+		}
+	}
+
+	bestMatch := ""
+	minDistance := 999
+	for _, path := range candidates {
+		baseName := strings.ToLower(filepath.Base(path))
+		d := levenshteinDistance(cleanPhrase, baseName)
+		if d < minDistance {
+			minDistance = d
+			bestMatch = path
+		}
+	}
+
+	// [#33] Próg względny: dla krótkich fraz koszt 2 akceptował bzdury ('src'->'S2').
+	maxDist := 1
+	if len(cleanPhrase) >= 5 {
+		maxDist = 2
+	}
+	if minDistance <= maxDist && bestMatch != "" {
+		return bestMatch, minDistance
+	}
+	return "", -1
+}
+
+func fuzzyFindDirectories(brain *AgentBrain, phrase string, deep bool) []string {
 	var candidates []string
 	if deep {
 		fmt.Println("⏳ \033[33m[Deep Scan Protocol]\033[0m Przeszukuję pełną strukturę dysku, to może chwilę potrwać...")
@@ -105,28 +141,10 @@ func fuzzyFindDirectories(brain *AgentBrain, phrase string, deep bool) []string 
 		candidates = scanNearbyCandidatesFast()
 	}
 
-	var bestMatch string
-	minDistance := 999
-
-	for _, path := range candidates {
-		baseName := strings.ToLower(filepath.Base(path))
-		dist := levenshteinDistance(cleanPhrase, baseName)
-		if dist < minDistance {
-			minDistance = dist
-			bestMatch = path
-		}
+	bestMatch, minDistance := pickFuzzyMatch(phrase, candidates)
+	if bestMatch == "" {
+		return nil
 	}
-
-	// [#33] Próg względny: dla krótkich fraz koszt 2 akceptował bzdury ('src'->'S2'). Dopasowanie
-	// musi być bliskie PROPORCJONALNIE do długości frazy (>=5 znaków: do 2 edycji; krótsze: max 1).
-	maxDist := 1
-	if len(cleanPhrase) >= 5 {
-		maxDist = 2
-	}
-	if minDistance <= maxDist && bestMatch != "" {
-		fmt.Printf("💡 \033[1;32m[Auto-Korekcja Levenshteina]\033[0m Mapowanie '%s' ➔ '%s' (Koszt: %d)\n", phrase, filepath.Base(bestMatch), minDistance)
-		return []string{bestMatch}
-	}
-
+	fmt.Printf("💡 \033[1;32m[Auto-Korekcja Levenshteina]\033[0m Mapowanie '%s' ➔ '%s' (Koszt: %d)\n", phrase, filepath.Base(bestMatch), minDistance)
 	return []string{bestMatch}
 }
