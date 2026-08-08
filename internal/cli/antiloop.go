@@ -1,7 +1,7 @@
 package cli
 
-// Anti-loop: model 7B powtarza deep_scan / glob / code_search aż do limitu rund.
-// Blokujemy identyczne wywołania i zbędny deep_scan po udanym find.
+// Anti-loop: model 7B powtarza deep_scan / glob / code_search / save_memory aż do limitu rund.
+// Blokujemy identyczne wywołania, zbędny deep_scan po find oraz flood save_memory (różne name).
 
 import (
 	"encoding/json"
@@ -10,6 +10,19 @@ import (
 	"path/filepath"
 	"strings"
 )
+
+// MaxSaveMemoryPerTurn — 7B potrafi spalić 15 rund na kolejne save_memory z nowymi slugami.
+const MaxSaveMemoryPerTurn = 2
+
+func countToolInLog(namePrefix string, log []string) int {
+	n := 0
+	for _, s := range log {
+		if strings.HasPrefix(s, namePrefix) {
+			n++
+		}
+	}
+	return n
+}
 
 func toolSignature(name string, argsRaw json.RawMessage) string {
 	args := normalizeToolArgs(name, coerceArgsMap(argsRaw))
@@ -49,6 +62,15 @@ func shouldSkipRepeatedTool(name string, argsRaw json.RawMessage, log []string) 
 				return true, msg, log
 			}
 		}
+	}
+
+	// limit globalny save_memory — różne name i tak spalają budżet rund
+	if name == "save_memory" && countToolInLog("save_memory|", log) >= MaxSaveMemoryPerTurn {
+		msg = fmt.Sprintf(
+			"Odmowa: limit %d× save_memory na jedno zapytanie operatora. STOP zapisu pamięci. "+
+				"Jeśli nie czytałeś README.md/CANON.md — read_file teraz (pełna ścieżka). Potem PODSUMUJ po POLSKU BEZ narzędzi.",
+			MaxSaveMemoryPerTurn)
+		return true, msg, log
 	}
 
 	for _, s := range log {

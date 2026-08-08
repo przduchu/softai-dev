@@ -2,6 +2,8 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -43,5 +45,24 @@ func TestAntiLoopSaveMemorySameName(t *testing.T) {
 	skip, msg, _ := shouldSkipRepeatedTool("save_memory", a2, log)
 	if !skip || msg == "" {
 		t.Fatal("second save same name must skip even if content differs")
+	}
+}
+
+func TestAntiLoopSaveMemoryGlobalCap(t *testing.T) {
+	var log []string
+	for i := 0; i < MaxSaveMemoryPerTurn; i++ {
+		args, _ := json.Marshal(map[string]string{
+			"name": fmt.Sprintf("fakt-%d", i), "content": "x", "hook": "h",
+		})
+		skip, _, newLog := shouldSkipRepeatedTool("save_memory", args, log)
+		if skip {
+			t.Fatalf("save %d should run", i)
+		}
+		log = newLog
+	}
+	extra, _ := json.Marshal(map[string]string{"name": "fakt-extra", "content": "x", "hook": "h"})
+	skip, msg, _ := shouldSkipRepeatedTool("save_memory", extra, log)
+	if !skip || !strings.Contains(msg, "limit") {
+		t.Fatalf("3rd distinct save_memory must hit global cap, msg=%q", msg)
 	}
 }

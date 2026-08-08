@@ -292,6 +292,7 @@ func RunSession(brain *AgentBrain, history []Message) error {
 		// [#2] Pętla rund narzędziowych z twardym limitem (zapętlony model nie kręci się w nieskończoność).
 		stallNudges := 0 // [#36] licznik dopaleń anti-stall per zapytanie
 		toolLog := []string{} // anti-loop: sygnatury tooli w całej turze operatora
+		allSkipStreak := 0    // rundy, w których WSZYSTKIE tool call zostały pominięte
 		roundLimit := maxToolRounds
 		if brain.RoundBudget > 0 {
 			roundLimit = brain.RoundBudget
@@ -403,6 +404,8 @@ func RunSession(brain *AgentBrain, history []Message) error {
 				history = append(history, msgWithTool)
 			}
 
+			executedTools := 0
+			skippedTools := 0
 			for _, tool := range callsToExecute {
 				// Aliasy argumentów (model 7B/14B: dir/query zamiast search_phrase, file zamiast path…).
 				tool.Function.Arguments = normalizeToolArgsJSON(tool.Function.Name, tool.Function.Arguments)
@@ -421,6 +424,7 @@ func RunSession(brain *AgentBrain, history []Message) error {
 				}
 
 				if skip, msg, newLog := shouldSkipRepeatedTool(tool.Function.Name, tool.Function.Arguments, toolLog); skip {
+					skippedTools++
 					fmt.Printf("🛑 \033[33m[Anti-loop]\033[0m pominięto powtórkę: %s\n", tool.Function.Name)
 					history = append(history, Message{Role: "tool", Name: tool.Function.Name, Content: msg +
 						fmt.Sprintf("\n\n[AKTUALNE ZADANIE: %s — kontynuuj BEZ powtórek skanu]", userInputTrimmed)})
@@ -476,6 +480,7 @@ func RunSession(brain *AgentBrain, history []Message) error {
 					approved = true
 				}
 
+				executedTools++
 				fmt.Printf("⚙️  \033[35m[Autonomia Real-time]\033[0m Executing: %s %s\n", tool.Function.Name, string(tool.Function.Arguments))
 				toolResult := executeTool(brain, tool.Function.Name, tool.Function.Arguments, approved)
 
@@ -492,6 +497,34 @@ func RunSession(brain *AgentBrain, history []Message) error {
 				}
 				history = append(history, Message{Role: "tool", Name: tool.Function.Name, Content: toolResult})
 			}
+
+			// Runda bez żadnego realnego toola = spalanie limitu 15. Po 1× takiej rundzie
+			// wymuś odpowiedź tekstową BEZ tools (zamiast kręcić do limitu).
+			if executedTools == 0 && skippedTools > 0 {
+				allSkipStreak++
+				fmt.Printf("🛑 \033[33m[Anti-loop]\033[0m runda bez postępu (%d skip) — wymuszam podsumowanie.\n", skippedTools)
+				history = append(history, Message{Role: "system", Content: fmt.Sprintf(
+					"[STOP NARZĘDZI] Ostatnia runda: %d pominiętych tooli, 0 wykonanych. "+
+						"NIE wywołuj narzędzi. Napisz po POLSKU zwięzłe podsumowanie tego, co już wiesz o zadaniu: %s",
+					skippedTools, userInputTrimmed)})
+				tmpTools := brain.Tools
+				brain.Tools = nil
+				finalMsg, ferr := brain.Think(history, nil)
+				brain.Tools = tmpTools
+				if ferr != nil {
+					fmt.Printf("\n❌ %v\n", ferr)
+					break
+				}
+				if strings.TrimSpace(finalMsg.Content) != "" {
+					fmt.Print("🤖 \033[1;32mJanusz\033[0m > ")
+					fmt.Println(finalMsg.Content)
+					history = append(history, finalMsg)
+				} else if allSkipStreak >= 2 {
+					fmt.Println("🤖 \033[1;32mJanusz\033[0m > (brak postępu narzędzi — koniec tury; doprecyzuj prośbę lub /model na większy model)")
+				}
+				break
+			}
+			allSkipStreak = 0
 		}
 
 		SaveSession(history) // [#17] trwałość po każdej wymianie (best-effort)
