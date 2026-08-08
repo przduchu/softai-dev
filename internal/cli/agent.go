@@ -534,7 +534,8 @@ func RunSession(brain *AgentBrain, history []Message) error {
 			allSkipStreak = 0
 		}
 
-		SaveSession(history) // [#17] trwałość po każdej wymianie (best-effort)
+		// Po każdym prompcie operatora — SaveSession najpierw pisze wątek (~/.softai), potem last.json.
+		SaveSession(history)
 	}
 	return nil
 }

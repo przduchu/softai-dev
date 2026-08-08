@@ -27,8 +27,10 @@ func namedSessionsDir() string {
 	return filepath.Join(sessionsDir(), "named")
 }
 
-// SaveSession zapisuje last.json + dzienny + opcjonalnie named/<id>.json.
+// SaveSession zapisuje last.json + dzienny + opcjonalnie named/<id>.json
+// oraz zawsze historię aktywnego wątku (~/.softai) — niezależnie od ~/.janusz.
 func SaveSession(history []Message) {
+	SaveThreadHistory(history)
 	dir := sessionsDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return
@@ -44,8 +46,6 @@ func SaveSession(history []Message) {
 		safe := sanitizeSessionID(CurrentSessionID)
 		_ = os.WriteFile(filepath.Join(namedSessionsDir(), safe+".json"), data, 0o644)
 	}
-	// Równolegle: historia aktywnego wątku ~/.softai/threads/<id>/history.json
-	SaveThreadHistory(history)
 }
 
 func sanitizeSessionID(id string) string {
