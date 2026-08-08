@@ -162,6 +162,17 @@ func main() {
 		fmt.Printf("🔁 Wczytano ostatni wątek \033[1;34m%s\033[0m (%d wiadomości + pamięć).\n\n", cli.CurrentThreadID, len(resumed))
 	}
 
+	// Cold-load 14B na LAN potrafi trwać >3–5 min — preload przed pierwszą rozmową.
+	warmup := p.GetString("ollama.warmup", "1") != "0"
+	if warmup {
+		if err := cli.WarmupOllama(ollamaURL, activeModel); err != nil {
+			fmt.Printf("⚠️  Preload modelu: %v\n   Spróbuj ponownie za chwilę albo: curl -m 900 %s/api/generate -d '{\"model\":\"%s\",\"prompt\":\"ok\"}'\n\n",
+				err, strings.TrimSuffix(strings.TrimSuffix(ollamaURL, "/api/chat"), "/"), activeModel)
+		} else {
+			fmt.Println()
+		}
+	}
+
 	if err := cli.RunSession(brain, history); err != nil {
 		mesh.StopHeartbeat()
 		cli.StopChatListener()

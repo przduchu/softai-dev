@@ -18,8 +18,8 @@ import (
 // Client.Timeout = cały request (dial+headers+stream), więc musi być wyraźnie dłuższy niż header.
 const (
 	defaultOllamaDialTimeout   = 15 * time.Second
-	defaultOllamaHeaderTimeout = 3 * time.Minute
-	defaultOllamaStreamTimeout = 10 * time.Minute
+	defaultOllamaHeaderTimeout = 15 * time.Minute // cold-load 14B na LAN bywa >5 min
+	defaultOllamaStreamTimeout = 25 * time.Minute
 )
 
 var (

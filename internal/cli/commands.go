@@ -81,6 +81,10 @@ func handleSlashCommand(brain *AgentBrain, history *[]Message, input string) (ha
 		} else {
 			fmt.Printf("🧠 Model → %s (zapisano w ~/.softai/active_model)\n", name)
 		}
+		// Po przełączeniu 7↔14 warto dogrzać VRAM (async nie — operator i tak czeka na odpowiedź).
+		if err := WarmupOllama(brain.OllamaURL, brain.Model); err != nil {
+			fmt.Printf("⚠️  Preload: %v — pierwsza odpowiedź może być wolna.\n", err)
+		}
 		return true, nil, ""
 
 	case "/think":

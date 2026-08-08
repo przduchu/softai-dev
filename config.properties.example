@@ -1,10 +1,12 @@
 # Konfiguracja lokalnego backendu Ollama
 ollama.url=http://localhost:11434/api/chat
 ollama.model=qwen2.5-coder:14b
-# Timeouty HTTP (sekundy; 0/brak = default: dial 15 / headers 180 / stream 600)
+# Timeouty HTTP (sekundy; 0/brak = default: dial 15 / headers 900 / stream 1500)
 # ollama.timeout_dial_s=15
-# ollama.timeout_headers_s=180
-# ollama.timeout_stream_s=600
+# ollama.timeout_headers_s=900
+# ollama.timeout_stream_s=1500
+# Preload modelu przy starcie (1=tak) — cold-load 14B na LAN
+# ollama.warmup=1
 
 # Redis roju: primary (LAN Fedora) → fallback (Tailscale host fedora)
 redis.url=192.168.1.25:6379

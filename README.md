@@ -138,8 +138,8 @@ gh auth login
 
 Wymagania: Go ≥ 1.24, Ollama, Redis :6379 (opcjonalny), **GitHub CLI (`gh`)** w PATH + `gh auth login`.
 
-Ollama HTTP: dial 15s / nagłówki 3 min / cały stream max 10 min (cold-load modelu na LAN nie ucina sesji).
-Opcjonalnie: `ollama.timeout_dial_s`, `ollama.timeout_headers_s`, `ollama.timeout_stream_s`.
+Ollama HTTP: dial 15s / nagłówki 15 min / stream 25 min; przy starcie `ollama.warmup=1` ładuje model do VRAM.
+Opcjonalnie: `ollama.timeout_*_s`, `ollama.warmup=0` żeby pominąć preload.
 Fuzzy-find zwraca wynik tylko przy sensownym dopasowaniu (substring lub Levenshtein ≤ progu) — nie
 podrzuca odległego „najlepszego” missa.
 
