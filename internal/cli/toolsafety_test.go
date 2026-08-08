@@ -63,6 +63,16 @@ func TestRequiresConfirmationByMode(t *testing.T) {
 	if must, _ := RequiresConfirmation(ModeAuto, "write_file", inPath); must {
 		t.Fatal("AUTO: write inside free")
 	}
+	memArgs := json.RawMessage(`{"name":"softai-dev-cli","hook":"x","content":"fakt"}`)
+	if must, _ := RequiresConfirmation(ModeAuto, "save_memory", memArgs); must {
+		t.Fatal("AUTO: save_memory (lokalna pamięć) free")
+	}
+	if must, _ := RequiresConfirmation(ModeTrusted, "save_memory", memArgs); must {
+		t.Fatal("TRUSTED: save_memory free")
+	}
+	if must, _ := RequiresConfirmation(ModeManual, "save_memory", memArgs); !must {
+		t.Fatal("MANUAL: save_memory confirms")
+	}
 
 	// TRUSTED — tylko git mut; zapis poza sandboxem wolny
 	if must, _ := RequiresConfirmation(ModeTrusted, "write_file", outPath); must {

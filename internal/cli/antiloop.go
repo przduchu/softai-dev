@@ -23,6 +23,9 @@ func toolSignature(name string, argsRaw json.RawMessage) string {
 		return name + "|p=" + args["path"] + "|pat=" + args["pattern"] + "|g=" + args["glob"]
 	case "list_directory", "read_file":
 		return name + "|path=" + filepath.Clean(args["path"])
+	case "save_memory":
+		// ten sam name = ta sama „szuflada” faktu — nie nadpisuj w pętli w jednej turze
+		return name + "|n=" + strings.ToLower(strings.TrimSpace(args["name"]))
 	default:
 		return name + "|" + string(argsRaw)
 	}
@@ -50,6 +53,13 @@ func shouldSkipRepeatedTool(name string, argsRaw json.RawMessage, log []string) 
 
 	for _, s := range log {
 		if s == sig {
+			if name == "save_memory" {
+				msg = fmt.Sprintf(
+					"Odmowa anti-loop: fakt %q już zapisany w tej turze. NIE wywołuj save_memory ponownie na ten name. "+
+						"Kontynuuj analizę (list_directory/read_file) albo podsumuj po POLSKU.",
+					args["name"])
+				return true, msg, log
+			}
 			msg = fmt.Sprintf(
 				"Odmowa anti-loop: narzędzie %s z tymi argumentami JUŻ było w tej turze. "+
 					"Wykonaj INNY krok (list_directory / read_file README.md) albo podaj podsumowanie po POLSKU. Nie powtarzaj.",

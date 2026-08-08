@@ -118,8 +118,9 @@ func guardReason(name string, args map[string]string) (bool, string) {
 // RequiresConfirmation — czy wywołanie wymaga potwierdzenia przy danym poziomie autonomii.
 //
 //	MANUAL  — każde narzędzie
-//	AUTO    — mutacje git/github + zapis poza WorkRoot
-//	TRUSTED — mutacje git/github (zapis poza sandboxem wolny)
+//	AUTO    — mutacje git/github + zapis poza WorkRoot (+ browser_open/mcp_call);
+//	          save_memory (lokalne ~/.janusz) i zapis w WorkRoot — bez pytania
+//	TRUSTED — mutacje git/github (+ browser_open/mcp_call); zapis poza sandboxem wolny
 //	FULL    — nigdy
 func RequiresConfirmation(mode ModeType, name string, argsRaw json.RawMessage) (bool, string) {
 	if mode == ModeFull {

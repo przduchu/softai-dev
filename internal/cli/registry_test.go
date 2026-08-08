@@ -30,4 +30,8 @@ func TestToolRiskMutate(t *testing.T) {
 	if !must {
 		t.Fatal("browser_open should require confirm via registry")
 	}
+	must, _ = RegistryRequiresConfirm("save_memory")
+	if must {
+		t.Fatal("save_memory must NOT require confirm via registry (AUTO-friendly)")
+	}
 }

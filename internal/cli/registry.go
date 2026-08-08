@@ -117,12 +117,15 @@ func ToolRiskOf(name string) ToolRisk {
 	return RiskRead
 }
 
-// RegistryRequiresConfirm — mutate z rejestru (poza specjalnymi ścieżkami git/write w guardReason).
+// RegistryRequiresConfirm — mutate z rejestru (poza specjalnymi ścieżkami git/write/pamięci).
 func RegistryRequiresConfirm(name string) (bool, string) {
 	if ToolRiskOf(name) == RiskMutate {
 		switch name {
 		case "execute_git_command", "write_file", "edit_file", "github_write":
 			return false, "" // obsłużone w guardReason szczegółowo
+		case "save_memory":
+			// Lokalna wiedza ~/.janusz/memory — w AUTO/TRUSTED bez Guard (nie git/GitHub/sandbox projektu).
+			return false, ""
 		}
 		return true, "narzędzie klasy mutate ("+name+")"
 	}

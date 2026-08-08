@@ -32,3 +32,16 @@ func TestLooksLikeGlob(t *testing.T) {
 		t.Fatal("code pattern misclassified")
 	}
 }
+
+func TestAntiLoopSaveMemorySameName(t *testing.T) {
+	a1, _ := json.Marshal(map[string]string{"name": "softai-dev-rebuild-script", "content": "v1", "hook": "h"})
+	a2, _ := json.Marshal(map[string]string{"name": "softai-dev-rebuild-script", "content": "v2 inne", "hook": "h2"})
+	skip, _, log := shouldSkipRepeatedTool("save_memory", a1, nil)
+	if skip {
+		t.Fatal("first save ok")
+	}
+	skip, msg, _ := shouldSkipRepeatedTool("save_memory", a2, log)
+	if !skip || msg == "" {
+		t.Fatal("second save same name must skip even if content differs")
+	}
+}

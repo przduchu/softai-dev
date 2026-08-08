@@ -40,6 +40,12 @@ func saveMemory(name, hook, content string) string {
 	if strings.TrimSpace(content) == "" {
 		return "Błąd: pusta treść faktu."
 	}
+	// Model 7B czasem wkleja wynik poprzedniego save_memory jako „nowy fakt”.
+	if strings.Contains(content, "Fakt '") && (strings.Contains(content, "zapisany") ||
+		strings.Contains(content, "zaktualizowany") || strings.Contains(content, "Indeks odświeżony")) {
+		return "Błąd: content wygląda na komunikat z poprzedniego save_memory, nie na fakt. " +
+			"Zapisz WIEDZĘ o projekcie (1–3 zdania po polsku), nie wynik toola. Nie powtarzaj save_memory."
+	}
 	dir := memoryDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Sprintf("Błąd: %v", err)
