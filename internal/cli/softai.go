@@ -82,7 +82,8 @@ func InitSoftAI(customRoot string) error {
 		return err
 	}
 	migrateLegacyJanuszMemory()
-	return nil
+	// Utrwal aktywny wątek (ostatnio otwarty) — przy następnym starcie wczytamy ten sam.
+	return setActiveThread(CurrentThreadID)
 }
 
 func titleForNewThread(id, title string) string {
@@ -270,9 +271,28 @@ func SaveThreadHistory(history []Message) {
 		return
 	}
 	_ = os.WriteFile(filepath.Join(dir, threadHistoryFile), data, 0o644)
+	_ = os.WriteFile(filepath.Join(softAIRoot(), activeThreadFile), []byte(CurrentThreadID+"\n"), 0o644)
 	if m, err := readThreadMeta(CurrentThreadID); err == nil {
 		_ = writeThreadMeta(m)
 	}
+}
+
+// ResumeActiveThreadHistory — historia ostatnio otwartego wątku (bez system); nil gdy pusta.
+func ResumeActiveThreadHistory() []Message {
+	loaded, err := LoadThreadHistory(CurrentThreadID)
+	if err != nil || len(loaded) == 0 {
+		return nil
+	}
+	return loaded
+}
+
+// ActiveThreadLabel — id + tytuł do bannera.
+func ActiveThreadLabel() string {
+	title := CurrentThreadID
+	if m, err := readThreadMeta(CurrentThreadID); err == nil && m.Title != "" {
+		title = m.Title
+	}
+	return CurrentThreadID + " — " + title
 }
 
 // LoadThreadHistory — wiadomości bez system.

@@ -66,3 +66,33 @@ func TestThreadsCreateSwitchMemory(t *testing.T) {
 		t.Fatalf("system prompt should mention thread: %s", brain.SystemPrompt)
 	}
 }
+
+func TestInitSoftAIRestoresLastThread(t *testing.T) {
+	root := t.TempDir()
+	SoftAIHome = root
+	BaseSystemPrompt = "SYS"
+	if err := InitSoftAI(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CreateThread("ostatni", "Ostatni", true); err != nil {
+		t.Fatal(err)
+	}
+	SaveThreadHistory([]Message{
+		{Role: "system", Content: "x"},
+		{Role: "user", Content: "kontynuuj"},
+		{Role: "assistant", Content: "ok"},
+	})
+
+	CurrentThreadID = "default"
+	SoftAIHome = root
+	if err := InitSoftAI(root); err != nil {
+		t.Fatal(err)
+	}
+	if CurrentThreadID != "ostatni" {
+		t.Fatalf("want ostatni, got %s", CurrentThreadID)
+	}
+	resumed := ResumeActiveThreadHistory()
+	if len(resumed) != 2 {
+		t.Fatalf("want 2 msgs (bez system), got %d", len(resumed))
+	}
+}

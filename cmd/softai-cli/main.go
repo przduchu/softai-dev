@@ -61,13 +61,6 @@ func main() {
 		systemPromptText += "\n\n=== KONTEKST ŚRODOWISKA ===\n" + agentCtx
 	}
 
-	// ~/.softai — wątki + pamięć per wątek (migracja ze starego ~/.janusz/memory).
-	if err := cli.InitSoftAI(p.GetString("agent.softai_root", "")); err != nil {
-		fmt.Printf("⚠️  InitSoftAI: %v — kontynuuję bez wątków.\n", err)
-	}
-	cli.BaseSystemPrompt = systemPromptText
-	systemPromptText = cli.SystemPromptWithThreadMemory(cli.BaseSystemPrompt)
-
 	redisPrimary := p.GetString("redis.url", "192.168.1.25:6379")
 	redisFallback := p.GetString("redis.url_fallback", "100.93.203.54:6379")
 	ghAppID := p.GetString("github.app_id", "")
@@ -88,6 +81,13 @@ func main() {
 		systemPromptText += "\n\n=== EXTRA TOOLS (2C) ===\nWłączone grupy: " + toolsExtra +
 			". Dostępne m.in. web_search, code_search, browser_snapshot, browser_open, mcp_call (jeśli mcp)."
 	}
+
+	// ~/.softai — ostatnio otwarty wątek (active_thread) + pamięć + historia.
+	if err := cli.InitSoftAI(p.GetString("agent.softai_root", "")); err != nil {
+		fmt.Printf("⚠️  InitSoftAI: %v — kontynuuję bez wątków.\n", err)
+	}
+	cli.BaseSystemPrompt = systemPromptText
+	systemPromptText = cli.SystemPromptWithThreadMemory(cli.BaseSystemPrompt)
 
 	brain := &cli.AgentBrain{
 		Model:          activeModel,
@@ -120,6 +120,15 @@ func main() {
 
 	var history []cli.Message
 	history = append(history, cli.Message{Role: "system", Content: systemPromptText})
+	resumed := cli.ResumeActiveThreadHistory()
+	if len(resumed) > 0 {
+		history = append(history, resumed...)
+	}
+
+	threadBanner := cli.ActiveThreadLabel()
+	if len(resumed) > 0 {
+		threadBanner = fmt.Sprintf("%s · wznowiono %d msg", cli.CurrentThreadID, len(resumed))
+	}
 
 	fmt.Print("\033[H\033[2J")
 	fmt.Println("┌────────────────────────────────────────────────────────────────────────┐")
@@ -131,11 +140,14 @@ func main() {
 	fmt.Printf("│  \033[1mAutonomy:\033[0m     %-54s │\n", startMode.Label()+" — "+startMode.Describe())
 	fmt.Printf("│  \033[1mTools Extra:\033[0m  %-54s │\n", toolsExtra)
 	fmt.Printf("│  \033[1mTools Count:\033[0m  %-54d │\n", len(activeTools))
-	fmt.Printf("│  \033[1mThread:\033[0m       %-54s │\n", cli.CurrentThreadID+" → ~/.softai/threads/…")
+	fmt.Printf("│  \033[1mThread:\033[0m       %-54s │\n", threadBanner)
 	fmt.Println("├────────────────────────────────────────────────────────────────────────┤")
 	fmt.Println("│  \033[33m/help · /thread · /model · /session · /mode · /think · exit\033[0m       │")
 	fmt.Println("└────────────────────────────────────────────────────────────────────────┘")
 	fmt.Println()
+	if len(resumed) > 0 {
+		fmt.Printf("🔁 Wczytano ostatni wątek \033[1;34m%s\033[0m (%d wiadomości + pamięć).\n\n", cli.CurrentThreadID, len(resumed))
+	}
 
 	if err := cli.RunSession(brain, history); err != nil {
 		mesh.StopHeartbeat()
