@@ -126,19 +126,30 @@ func RunSession(brain *AgentBrain, history []Message) error {
 		s   string
 		err error
 	}
+	sessionDone := make(chan struct{})
 	var chStdin chan inLine
 	if SimpleInput && ChatFeed != nil {
-		chStdin = make(chan inLine)
+		chStdin = make(chan inLine, 1)
 		go func() {
 			for {
 				line, e := stdin.ReadString('\n')
-				chStdin <- inLine{strings.TrimRight(line, "\r\n"), e}
+				select {
+				case chStdin <- inLine{strings.TrimRight(line, "\r\n"), e}:
+				case <-sessionDone:
+					return
+				}
 				if e != nil {
 					return
+				}
+				select {
+				case <-sessionDone:
+					return
+				default:
 				}
 			}
 		}()
 	}
+	defer close(sessionDone)
 
 	// readInput — wspólna ścieżka wejścia (główny prompt I potwierdzenia narzędzi) dla obu trybów.
 	readInput := func(prompt string) (string, error) {
@@ -240,6 +251,8 @@ func RunSession(brain *AgentBrain, history []Message) error {
 		}
 
 		if userInputTrimmed == "exit" || userInputTrimmed == "quit" {
+			SaveSession(history)
+			fmt.Println("👋 Sesja zakończona — wracam do terminala.")
 			break
 		}
 

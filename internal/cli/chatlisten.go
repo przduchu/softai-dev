@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -25,6 +26,11 @@ type ChatMsg struct {
 
 // ChatFeed — kanał wiadomości dla RunSession (nil = nasłuch wyłączony, zachowanie jak dotąd).
 var ChatFeed chan ChatMsg
+
+var (
+	chatMu     sync.Mutex
+	chatCancel context.CancelFunc
+)
 
 // parseChatEntry — normalizuje wpis strumienia: pola mogą być płaskie (sender/text/to) albo jednym
 // blobem JSON (różni producenci); `to` bywa listą JSON. Zwraca ok=false dla wpisów bez tekstu.
@@ -67,32 +73,50 @@ func StartChatListener(rdb *redis.Client, agent string) {
 	if rdb == nil {
 		return
 	}
+	chatMu.Lock()
+	if chatCancel != nil {
+		chatCancel()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	chatCancel = cancel
+	chatMu.Unlock()
+
 	ChatFeed = make(chan ChatMsg, 16)
 	go func() {
 		cursorKey := "agent:chat:stream_id:" + strings.ToLower(agent)
-		getCtx, getCancel := context.WithTimeout(context.Background(), 3*time.Second)
+		getCtx, getCancel := context.WithTimeout(ctx, 3*time.Second)
 		last, _ := rdb.Get(getCtx, cursorKey).Result()
 		getCancel()
 		if strings.TrimSpace(last) == "" {
 			last = "$" // start od TERAZ (zaległości sprzed pierwszego uruchomienia nie przetwarzamy)
 		}
 		for {
-			// XREAD BLOCK ma własny timeout (Block); kontekst bez deadline, żeby nie uciąć bloku.
-			res, err := rdb.XRead(context.Background(), &redis.XReadArgs{
+			if ctx.Err() != nil {
+				return
+			}
+			// Krótki Block + ctx: StopChatListener nie czeka 30s na wyjście.
+			res, err := rdb.XRead(ctx, &redis.XReadArgs{
 				Streams: []string{"agent:chat:stream", last},
 				Count:   16,
-				Block:   30 * time.Second,
+				Block:   2 * time.Second,
 			}).Result()
+			if ctx.Err() != nil {
+				return
+			}
 			if err != nil {
-				if err != redis.Nil {
-					time.Sleep(3 * time.Second) // Redis w restarcie — nie młócimy CPU
+				if err != redis.Nil && err != context.Canceled {
+					select {
+					case <-ctx.Done():
+						return
+					case <-time.After(3 * time.Second):
+					}
 				}
 				continue
 			}
 			for _, s := range res {
 				for _, m := range s.Messages {
 					last = m.ID
-					setCtx, setCancel := context.WithTimeout(context.Background(), 3*time.Second)
+					setCtx, setCancel := context.WithTimeout(ctx, 3*time.Second)
 					_ = rdb.Set(setCtx, cursorKey, last, 0).Err()
 					setCancel()
 					msg, ok := parseChatEntry(m.Values, agent)
@@ -101,11 +125,24 @@ func StartChatListener(rdb *redis.Client, agent string) {
 					}
 					select {
 					case ChatFeed <- msg:
-					default: // pełny bufor: nie blokujemy nasłuchu, wiadomość widoczna w historii streamu
+					case <-ctx.Done():
+						return
+					default:
 						fmt.Printf("\n⚠️  [agent:chat] bufor pełny — pominięto wiadomość od %s (jest w streamie)\n", msg.Sender)
 					}
 				}
 			}
 		}
 	}()
+}
+
+// StopChatListener — anuluje XREAD (wywołaj przy exit, przed Close Redisa).
+func StopChatListener() {
+	chatMu.Lock()
+	defer chatMu.Unlock()
+	if chatCancel != nil {
+		chatCancel()
+		chatCancel = nil
+	}
+	ChatFeed = nil
 }

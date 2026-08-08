@@ -116,6 +116,20 @@ func main() {
 	fmt.Println()
 
 	if err := cli.RunSession(brain, history); err != nil {
+		mesh.StopHeartbeat()
+		cli.StopChatListener()
+		if redisConn.Client != nil {
+			_ = redisConn.Client.Close()
+		}
 		panic(err)
 	}
+
+	// Czyste wyjście: anuluj Redis goroutines (heartbeat / XREAD), zamknij klienta.
+	// os.Exit — gwarancja powrotu do shella (bez wiszenia na zablokowanym stdin/netpoll).
+	mesh.StopHeartbeat()
+	cli.StopChatListener()
+	if redisConn.Client != nil {
+		_ = redisConn.Client.Close()
+	}
+	os.Exit(0)
 }
