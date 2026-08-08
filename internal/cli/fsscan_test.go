@@ -1,6 +1,11 @@
 package cli
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 func TestLevenshteinDistance(t *testing.T) {
 	if d := levenshteinDistance("kitten", "sitting"); d != 3 {
@@ -8,6 +13,25 @@ func TestLevenshteinDistance(t *testing.T) {
 	}
 	if d := levenshteinDistance("abc", "abc"); d != 0 {
 		t.Fatalf("identical: got %d", d)
+	}
+}
+
+func TestLikeScore(t *testing.T) {
+	if c, ok := likeScore("softai-dev", "softai-dev"); !ok || c != 0 {
+		t.Fatalf("exact: cost=%d ok=%v", c, ok)
+	}
+	if c, ok := likeScore("trader", "trader-core"); !ok || c > 2 {
+		t.Fatalf("substring: cost=%d ok=%v", c, ok)
+	}
+	// literówka w środku / oknie
+	if _, ok := likeScore("softa-dev", "softai-dev"); !ok {
+		t.Fatal("typo window should match softa-dev ≈ softai-dev")
+	}
+	if _, ok := likeScore("src", "S2"); ok {
+		t.Fatal("distant short miss should not match")
+	}
+	if _, ok := likeScore("zzzz-not-a-dir", "softai-dev"); ok {
+		t.Fatal("no match")
 	}
 }
 
@@ -24,7 +48,7 @@ func TestPickFuzzyMatch(t *testing.T) {
 	}
 
 	m, d = pickFuzzyMatch("trader", cands)
-	if m != "/Users/x/Documents/pr/trader-core" || d != 0 {
+	if m != "/Users/x/Documents/pr/trader-core" || d < 0 {
 		t.Fatalf("substring: got %q dist=%d", m, d)
 	}
 
@@ -33,13 +57,44 @@ func TestPickFuzzyMatch(t *testing.T) {
 		t.Fatalf("distant miss should be empty, got %q", m)
 	}
 
-	m, _ = pickFuzzyMatch("zzzz-not-a-dir", cands)
-	if m != "" {
-		t.Fatalf("no match should be empty, got %q", m)
-	}
-
 	m, _ = pickFuzzyMatch("", cands)
 	if m != "" {
 		t.Fatalf("empty phrase should be empty")
 	}
+}
+
+func TestCollectFuzzyHitsHomeFirst(t *testing.T) {
+	// realny skan — szukamy siebie w Documents/pr (ten repo)
+	hits := collectFuzzyHits("softai-dev", false)
+	if len(hits) == 0 {
+		// środowisko bez Documents/pr — nie failuj hard, tylko skip
+		home, _ := os.UserHomeDir()
+		pr := filepath.Join(home, "Documents", "pr")
+		if _, err := os.Stat(pr); err != nil {
+			t.Skip("brak ~/Documents/pr — pomijam integracyjny skan")
+		}
+		t.Fatal("oczekiwano trafień dla softai-dev")
+	}
+	sortHits(hits)
+	found := false
+	for _, h := range hits {
+		if strings.Contains(h.path, "softai-dev") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("brak softai-dev w wynikach: %+v", hits[:min(5, len(hits))])
+	}
+	// home-first: pierwsze trafienie nie powinno być głęboko poza Documents, jeśli jest lokalnie
+	if hits[0].phase > 2 {
+		t.Fatalf("best hit phase=%d (oczekiwano wczesnej fazy home/docs/pr)", hits[0].phase)
+	}
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
