@@ -6,9 +6,27 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
+	"time"
 )
+
+// Timeouty HTTP do Ollamy: dial/nagłówki krótkie (nie wisimy przy starcie),
+// cały stream dłuższy (długie myślenie + tool JSON).
+const (
+	ollamaDialTimeout    = 10 * time.Second
+	ollamaHeaderTimeout  = 60 * time.Second
+	ollamaStreamTimeout  = 3 * time.Minute
+)
+
+var ollamaHTTPClient = &http.Client{
+	Timeout: ollamaStreamTimeout,
+	Transport: &http.Transport{
+		DialContext:           (&net.Dialer{Timeout: ollamaDialTimeout}).DialContext,
+		ResponseHeaderTimeout: ollamaHeaderTimeout,
+	},
+}
 
 type ModeType string
 
@@ -88,9 +106,14 @@ func (b *AgentBrain) Think(history []Message, onDelta func(string)) (Message, er
 		Tools:    b.Tools,
 	})
 
-	resp, err := http.Post(b.OllamaURL, "application/json", bytes.NewBuffer(reqData))
+	req, err := http.NewRequest(http.MethodPost, b.OllamaURL, bytes.NewBuffer(reqData))
 	if err != nil {
 		return Message{}, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := ollamaHTTPClient.Do(req)
+	if err != nil {
+		return Message{}, fmt.Errorf("Ollama: %w (timeout dial=%s / stream=%s)", err, ollamaDialTimeout, ollamaStreamTimeout)
 	}
 	defer resp.Body.Close()
 

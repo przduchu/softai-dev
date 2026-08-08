@@ -36,7 +36,7 @@ internal/mesh/heartbeat.go — obecność w Redis roju (agent:heartbeat:janusz, 
 | `execute_git_command` | git (+opcjonalny `repo` → `git -C`) | read-only wolne; **mutacje zawsze potwierdza operator, także w AUTO** |
 | `github_issues` | issues/PR przez `gh` CLI | read-only |
 | `save_memory`, `recall_memory` | pamięć trwała faktów | treść = fakty z przeczytanych plików |
-| `web_fetch` | pobranie URL | timeout HTTP |
+| `web_fetch` | pobranie URL | timeout 20s; SSRF: blokada localhost / link-local / metadata |
 
 Tryby: `MANUAL` (każde narzędzie za potwierdzeniem) / `AUTO` (Ctrl+T lub `/mode auto`) — w AUTO
 mutacje git i zapisy poza sandboxem nadal wymagają człowieka (Guard AUTO). Wyniki narzędzi wchodzą
@@ -68,6 +68,14 @@ go run ./cmd/softai-cli              # start (config.properties w katalogu bież
 
 Wymagania: Go ≥ 1.24, Ollama (lokalny stack tradera lub własna), Redis :6379 (opcjonalny — bez niego
 brak tylko heartbeatu), `gh` CLI dla operacji GitHub.
+
+Ollama HTTP: dial 10s / nagłówki 60s / cały stream max 3 min (brak wiszenia przy niedostępnej Ollamie).
+Fuzzy-find zwraca wynik tylko przy sensownym dopasowaniu (substring lub Levenshtein ≤ progu) — nie
+podrzuca odległego „najlepszego” missa.
+
+```bash
+go test ./...    # unit: safety, SSRF, fuzzy, Redis Connect OFFLINE
+```
 
 ## ROADMAP
 
