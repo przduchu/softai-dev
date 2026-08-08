@@ -45,4 +45,4 @@ Ten plik jest doklejany do promptu przy starcie CLI. Trzymaj się go jak regulam
 - `/compose` — długi prompt (TUI).
 - `/history` — przewijanie sesji.
 - `/thread new …` — czysty kontekst na nowy temat.
-- `/model qwen2.5-coder:14b` — zalecane do implementacji (7B = tylko lekkie rozmowy).
+- `/model 14` (domyślne) / `/model 7` / `/model toggle` — przełączanie 14B ↔ 7B.

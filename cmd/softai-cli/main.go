@@ -23,8 +23,9 @@ func main() {
 	}
 
 	// Defaulty przenośne — LAN/model tylko w lokalnym config.properties.
+	// Start: ~/.softai/active_model → ollama.model → qwen2.5-coder:14b
 	ollamaURL := p.GetString("ollama.url", "http://localhost:11434/api/chat")
-	activeModel := p.GetString("ollama.model", "qwen2.5-coder:14b")
+	activeModel := cli.ResolveStartupModel(p.GetString("ollama.model", cli.Model14B))
 	cli.ConfigureOllamaTimeouts(
 		p.GetInt("ollama.timeout_dial_s", 0),
 		p.GetInt("ollama.timeout_headers_s", 0),

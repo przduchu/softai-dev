@@ -30,7 +30,7 @@ func handleSlashCommand(brain *AgentBrain, history *[]Message, input string) (ha
   /compose [last]   — zaawansowany edytor promptu (TUI, PL, scroll, $EDITOR)
   /history          — przewiń całą historię sesji (TUI)
   /mode manual|auto|trusted|full
-  /model list | /model set <nazwa>
+  /model [7|14|list|toggle|<nazwa>]  — przełącz model (domyślnie 14B)
   /think on|off
   /compact          — streszcz historię (LLM)
   /thread [list|new|switch|rename|delete|…]  — wątki + pamięć ~/.softai
@@ -43,7 +43,16 @@ func handleSlashCommand(brain *AgentBrain, history *[]Message, input string) (ha
 
 	case "/model":
 		sub := strings.Fields(arg)
-		if len(sub) == 0 || sub[0] == "list" || sub[0] == "?" {
+		if len(sub) == 0 || sub[0] == "?" || sub[0] == "help" {
+			fmt.Printf("Aktywny model: \033[1m%s\033[0m\n", brain.Model)
+			fmt.Println("  /model 14     — qwen2.5-coder:14b (zalecane do kodu)")
+			fmt.Println("  /model 7      — qwen2.5:7b (lekki / szybki)")
+			fmt.Println("  /model toggle — przełącz 7 ↔ 14")
+			fmt.Println("  /model list   — lista z Ollamy")
+			fmt.Println("  /model <nazwa>— dowolny tag Ollamy")
+			return true, nil, ""
+		}
+		if sub[0] == "list" {
 			out, err := brain.ListModels()
 			if err != nil {
 				fmt.Printf("❌ modele: %v\n", err)
@@ -52,14 +61,26 @@ func handleSlashCommand(brain *AgentBrain, history *[]Message, input string) (ha
 			}
 			return true, nil, ""
 		}
-		if sub[0] == "set" && len(sub) > 1 {
-			brain.Model = sub[1]
-			fmt.Printf("🧠 Model → %s\n", brain.Model)
-			return true, nil, ""
+		name := sub[0]
+		if name == "set" && len(sub) > 1 {
+			name = sub[1]
 		}
-		// /model nazwa
-		brain.Model = sub[0]
-		fmt.Printf("🧠 Model → %s\n", brain.Model)
+		if name == "toggle" || name == "swap" || name == "switch" {
+			cur := strings.ToLower(brain.Model)
+			if strings.Contains(cur, "7b") || cur == Model7B {
+				name = Model14B
+			} else {
+				name = Model7B
+			}
+		} else {
+			name = ResolveModelAlias(name)
+		}
+		brain.Model = name
+		if err := PersistModel(name); err != nil {
+			fmt.Printf("🧠 Model → %s (uwaga: nie zapisano wyboru: %v)\n", name, err)
+		} else {
+			fmt.Printf("🧠 Model → %s (zapisano w ~/.softai/active_model)\n", name)
+		}
 		return true, nil, ""
 
 	case "/think":
