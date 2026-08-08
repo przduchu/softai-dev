@@ -273,16 +273,21 @@ func RunSession(brain *AgentBrain, history []Message) error {
 			continue
 		}
 
-		// C5 — komendy interakcji z modelem / sesją
-		if handled, newHist := handleSlashCommand(brain, &history, userInputTrimmed); handled {
+		// C5 — komendy interakcji z modelem / sesją (/compose może wstrzyknąć prompt)
+		if handled, newHist, inject := handleSlashCommand(brain, &history, userInputTrimmed); handled {
 			if newHist != nil {
 				history = newHist
 			}
-			if rl != nil {
-				rl.SetPrompt(getPromptPrefix(brain.CurrentMode))
-				rl.Refresh()
+			if inject != "" {
+				userInputTrimmed = inject
+				// spadamy do normalnej ścieżki LLM (bez continue)
+			} else {
+				if rl != nil {
+					rl.SetPrompt(getPromptPrefix(brain.CurrentMode))
+					rl.Refresh()
+				}
+				continue
 			}
-			continue
 		}
 
 		if userInputTrimmed == "exit" || userInputTrimmed == "quit" {

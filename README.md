@@ -46,7 +46,17 @@ internal/mesh/heartbeat.go — obecność w Redis roju (agent:heartbeat:janusz, 
 | `browser_open` | systemowa przeglądarka | **Guard** (mutate) |
 | `mcp_call` | MCP stdio (`mcp.servers`, opt-in) | **Guard** |
 
-Komendy CLI: `/help` `/thread` `/model` `/think` `/compact` `/session` `/budget N`.
+Komendy CLI: `/compose` `/history` `/help` `/thread` `/model` `/think` `/compact` `/session` `/budget N`.
+
+### SoftAI Compose / History (TUI, cross-OS)
+
+| Komenda | Co robi |
+|---|---|
+| `/compose` | Pełnoekranowy edytor promptu (Bubble Tea): multi-line, PL/Unicode, numery linii, scroll, draft w `~/.softai/drafts/`, `Ctrl+E` → `$EDITOR`/`notepad` |
+| `/compose last` | Edytuj ostatni wysłany prompt |
+| `/history` | Przewiń całą historię sesji od początku (`g`/`G`, `/` szukaj) |
+
+Działa na macOS / Linux / Windows (ten sam kod; `./rebuild.sh --all`). Wymaga terminala z ANSI (Windows Terminal zalecany).
 
 ### Wątki (`~/.softai`)
 

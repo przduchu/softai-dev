@@ -48,6 +48,11 @@ func softAIRoot() string {
 	return filepath.Join(home, ".softai")
 }
 
+// SoftAIRootPath — publiczny accessor (TUI drafty, docs).
+func SoftAIRootPath() string {
+	return softAIRoot()
+}
+
 func threadsRoot() string {
 	return filepath.Join(softAIRoot(), threadsDirName)
 }

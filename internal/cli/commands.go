@@ -1,16 +1,21 @@
 package cli
 
-// C5 — komendy slash: /model /think /compact /session /help /budget
+// C5 — komendy slash: /model /think /compact /session /help /budget /compose /history
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
+
+	"softai-dev/internal/tui"
 )
 
-// handleSlashCommand — true jeśli skonsumowano input (nie idzie do LLM).
-func handleSlashCommand(brain *AgentBrain, history *[]Message, input string) (bool, []Message) {
+// handleSlashCommand — handled=true jeśli skonsumowano input.
+// inject ≠ "" → użyj jako kolejny prompt użytkownika (po /compose).
+func handleSlashCommand(brain *AgentBrain, history *[]Message, input string) (handled bool, newHist []Message, inject string) {
 	if !strings.HasPrefix(input, "/") {
-		return false, nil
+		return false, nil, ""
 	}
 	fields := strings.Fields(input)
 	cmd := strings.ToLower(fields[0])
@@ -22,6 +27,8 @@ func handleSlashCommand(brain *AgentBrain, history *[]Message, input string) (bo
 	switch cmd {
 	case "/help", "/?":
 		fmt.Println(`Komendy:
+  /compose [last]   — zaawansowany edytor promptu (TUI, PL, scroll, $EDITOR)
+  /history          — przewiń całą historię sesji (TUI)
   /mode manual|auto|trusted|full
   /model list | /model set <nazwa>
   /think on|off
@@ -32,7 +39,7 @@ func handleSlashCommand(brain *AgentBrain, history *[]Message, input string) (bo
   /budget [N]       — limit rund narzędzi (0=domyślny 100)
   /help
   exit`)
-		return true, nil
+		return true, nil, ""
 
 	case "/model":
 		sub := strings.Fields(arg)
@@ -43,17 +50,17 @@ func handleSlashCommand(brain *AgentBrain, history *[]Message, input string) (bo
 			} else {
 				fmt.Printf("Modele Ollamy (aktywny: %s):\n%s\n", brain.Model, out)
 			}
-			return true, nil
+			return true, nil, ""
 		}
 		if sub[0] == "set" && len(sub) > 1 {
 			brain.Model = sub[1]
 			fmt.Printf("🧠 Model → %s\n", brain.Model)
-			return true, nil
+			return true, nil, ""
 		}
 		// /model nazwa
 		brain.Model = sub[0]
 		fmt.Printf("🧠 Model → %s\n", brain.Model)
-		return true, nil
+		return true, nil, ""
 
 	case "/think":
 		switch strings.ToLower(strings.TrimSpace(arg)) {
@@ -66,25 +73,25 @@ func handleSlashCommand(brain *AgentBrain, history *[]Message, input string) (bo
 		default:
 			fmt.Println("Użycie: /think on|off")
 		}
-		return true, nil
+		return true, nil, ""
 
 	case "/compact":
 		fmt.Println("⏳ Kompaktuję historię…")
 		newH, err := brain.CompactHistory(*history)
 		if err != nil {
 			fmt.Printf("❌ compact: %v\n", err)
-			return true, nil
+			return true, nil, ""
 		}
 		fmt.Printf("✅ Historia: %d → %d wiadomości.\n", len(*history), len(newH))
 		SaveSession(newH)
-		return true, newH
+		return true, newH, ""
 
 	case "/session":
 		sub := strings.Fields(arg)
 		if len(sub) == 0 || sub[0] == "?" || sub[0] == "help" {
 			fmt.Printf("Sesja: id=%q\n", CurrentSessionID)
 			fmt.Println("  /session new [id] | list | load <id> | save")
-			return true, nil
+			return true, nil, ""
 		}
 		switch sub[0] {
 		case "new":
@@ -95,16 +102,16 @@ func handleSlashCommand(brain *AgentBrain, history *[]Message, input string) (bo
 			id = NewNamedSession(id)
 			sys := (*history)[0]
 			fmt.Printf("🆕 Nowa sesja: %s\n", id)
-			return true, []Message{sys}
+			return true, []Message{sys}, ""
 		case "list":
 			ids, err := ListNamedSessions()
 			if err != nil {
 				fmt.Printf("❌ %v\n", err)
-				return true, nil
+				return true, nil, ""
 			}
 			if len(ids) == 0 {
 				fmt.Println("(brak nazwanych sesji)")
-				return true, nil
+				return true, nil, ""
 			}
 			fmt.Println("Sesje:")
 			for _, id := range ids {
@@ -114,28 +121,28 @@ func handleSlashCommand(brain *AgentBrain, history *[]Message, input string) (bo
 				}
 				fmt.Printf("  - %s%s\n", id, mark)
 			}
-			return true, nil
+			return true, nil, ""
 		case "load":
 			if len(sub) < 2 {
 				fmt.Println("Użycie: /session load <id>")
-				return true, nil
+				return true, nil, ""
 			}
 			loaded, err := LoadNamedSession(sub[1])
 			if err != nil {
 				fmt.Printf("❌ %v\n", err)
-				return true, nil
+				return true, nil, ""
 			}
 			CurrentSessionID = sanitizeSessionID(sub[1])
 			sys := (*history)[0]
 			fmt.Printf("📂 Załadowano sesję %s (%d msg).\n", CurrentSessionID, len(loaded))
-			return true, append([]Message{sys}, loaded...)
+			return true, append([]Message{sys}, loaded...), ""
 		case "save":
 			SaveSession(*history)
 			fmt.Printf("💾 Zapisano (last + named=%q).\n", CurrentSessionID)
-			return true, nil
+			return true, nil, ""
 		default:
 			fmt.Println("Użycie: /session new|list|load|save")
-			return true, nil
+			return true, nil, ""
 		}
 
 	case "/budget":
@@ -145,21 +152,66 @@ func handleSlashCommand(brain *AgentBrain, history *[]Message, input string) (bo
 				n = maxToolRounds
 			}
 			fmt.Printf("Budżet rund narzędzi: %d (maxToolRounds=%d)\n", n, maxToolRounds)
-			return true, nil
+			return true, nil, ""
 		}
 		var n int
 		if _, err := fmt.Sscanf(arg, "%d", &n); err != nil || n < 0 {
 			fmt.Println("Użycie: /budget [N]  (0 = domyślne 100)")
-			return true, nil
+			return true, nil, ""
 		}
 		brain.RoundBudget = n
 		fmt.Printf("📊 Budżet rund → %d\n", n)
-		return true, nil
+		return true, nil, ""
+
+	case "/compose", "/c":
+		initial := ""
+		sub := strings.Fields(arg)
+		if len(sub) > 0 && (sub[0] == "last" || sub[0] == "prev") {
+			initial = lastUserPrompt(*history)
+			if initial == "" {
+				if b, err := os.ReadFile(filepath.Join(SoftAIRootPath(), "drafts", "last_sent.md")); err == nil {
+					initial = string(b)
+				}
+			}
+		}
+		fmt.Println("📝 Otwieram SoftAI Compose (TUI)…")
+		text, ok, err := tui.RunCompose(initial, CurrentThreadID, SoftAIRootPath())
+		if err != nil {
+			fmt.Printf("❌ compose: %v\n", err)
+			return true, nil, ""
+		}
+		if !ok || strings.TrimSpace(text) == "" {
+			fmt.Println("Compose anulowany.")
+			return true, nil, ""
+		}
+		fmt.Printf("📤 Compose → wysyłam %d znaków do Janusza…\n", len([]rune(text)))
+		return true, nil, text
+
+	case "/history", "/hist", "/scroll":
+		var lines []tui.HistoryLine
+		for _, m := range *history {
+			lines = append(lines, tui.HistoryLine{Role: m.Role, Name: m.Name, Content: m.Content})
+		}
+		fmt.Println("📜 Otwieram SoftAI History (TUI)…")
+		if err := tui.RunHistory(lines, CurrentThreadID); err != nil {
+			fmt.Printf("❌ history: %v\n", err)
+		}
+		return true, nil, ""
 
 	case "/thread", "/watek", "/wątek":
-		return handleThreadCommand(brain, history, arg)
+		h, nh := handleThreadCommand(brain, history, arg)
+		return h, nh, ""
 	}
-	return false, nil
+	return false, nil, ""
+}
+
+func lastUserPrompt(history []Message) string {
+	for i := len(history) - 1; i >= 0; i-- {
+		if history[i].Role == "user" && strings.TrimSpace(history[i].Content) != "" {
+			return history[i].Content
+		}
+	}
+	return ""
 }
 
 func handleThreadCommand(brain *AgentBrain, history *[]Message, arg string) (bool, []Message) {

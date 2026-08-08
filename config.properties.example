@@ -37,6 +37,7 @@ agent.tools_extra=search,browser
 # agent.round_budget=100
 
 # Proste wejscie (bez readline) — wtedy Ctrl+T niedostępne, użyj /mode …
+# Zaawansowane pisanie promptów: /compose (TUI) i /history — działa też przy simple_input=1
 ui.simple_input=1
 # ui.show_think=1
 

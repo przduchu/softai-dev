@@ -142,7 +142,7 @@ func main() {
 	fmt.Printf("│  \033[1mTools Count:\033[0m  %-54d │\n", len(activeTools))
 	fmt.Printf("│  \033[1mThread:\033[0m       %-54s │\n", threadBanner)
 	fmt.Println("├────────────────────────────────────────────────────────────────────────┤")
-	fmt.Println("│  \033[33m/help · /thread · /model · /session · /mode · /think · exit\033[0m       │")
+	fmt.Println("│  \033[33m/compose · /history · /thread · /model · /mode · /help · exit\033[0m   │")
 	fmt.Println("└────────────────────────────────────────────────────────────────────────┘")
 	fmt.Println()
 	if len(resumed) > 0 {
