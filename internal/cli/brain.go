@@ -91,11 +91,11 @@ func (m ModeType) Label() string {
 func (m ModeType) Describe() string {
 	switch m {
 	case ModeAuto:
-		return "autonomia dyskowa; git mutacje + zapis poza sandboxem wymagają potwierdzenia"
+		return "autonomia dyskowa; mutacje git/github + zapis poza sandboxem wymagają potwierdzenia"
 	case ModeTrusted:
-		return "zapis wszędzie OK; git mutacje nadal wymagają potwierdzenia"
+		return "zapis wszędzie OK; mutacje git/github nadal wymagają potwierdzenia"
 	case ModeFull:
-		return "ZERO pytań — także git (świadomie)"
+		return "ZERO pytań — także git/github (świadomie)"
 	default:
 		return "każde narzędzie wymaga potwierdzenia"
 	}

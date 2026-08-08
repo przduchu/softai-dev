@@ -18,8 +18,9 @@ internal/cli/memory.go     — save_memory / recall_memory (~/.janusz/memory)
 internal/cli/sessions.go   — trwałość historii sesji
 internal/cli/chatlisten.go — nasłuch agent:chat (Redis Streams, opt-in)
 internal/cli/webfetch.go   — web_fetch
+internal/cli/github_cli.go — GitHub przez gh CLI (odczyt + mutacje z Guard)
 internal/cli/preview.go    — podgląd diff przy approve zapisu
-internal/github/auth.go    — JWT RS256 GitHub App (na potrzeby trybu serwerowego — ROADMAP)
+internal/github/auth.go    — JWT RS256 GitHub App (ROADMAP: tryb serwerowy webhook)
 internal/mesh/connect.go   — Redis: LAN primary → Tailscale fallback + Ping przy starcie
 internal/mesh/heartbeat.go — obecność w Redis roju (agent:heartbeat:janusz, TTL 30s)
 ```
@@ -32,9 +33,10 @@ internal/mesh/heartbeat.go — obecność w Redis roju (agent:heartbeat:janusz, 
 | `find_nearby_directory`, `deep_scan_directories` | LIKE (literówki) katalogi+pliki; HOME→Documents→pr→CWD | limit czasu/głębokości (szybki / deep) |
 | `grep_content`, `glob_files` | wyszukiwanie w treści / po nazwach | glob z capem ścieżek |
 | `write_file`, `edit_file` | zapis / punktowa edycja (unikalny old→new) | sandbox `agent.work_root`; poza nim — potwierdzenie operatora |
-| `run_command` | build/testy/inspekcja | allowlista (go, ls, cat, grep, find, head, tail, wc, make); find bez `-exec`/`-delete`; timeout 120 s |
-| `execute_git_command` | git (+opcjonalny `repo` → `git -C`) | read-only wolne; **mutacje zawsze potwierdza operator, także w AUTO** |
-| `github_issues` | issues/PR przez `gh` CLI | read-only |
+| `run_command` | build/testy/inspekcja | allowlista cross-OS (go, ls\|dir, …); bez git/gh; find bez `-exec`/`-delete` |
+| `execute_git_command` | git (+opcjonalny `repo` → `git -C`) | read-only wolne; **mutacje: Guard AUTO/TRUSTED** |
+| `github_issues` | odczyt issues/PR/diff/checks/`gh auth status` | wymaga `gh auth login` (Win/Linux/macOS) |
+| `github_write` | `pr_create`, `issue_create`, `comment`, `pr_merge` | **Guard** jak mutacje git |
 | `save_memory`, `recall_memory` | pamięć trwała faktów | treść = fakty z przeczytanych plików |
 | `web_fetch` | pobranie URL | timeout 20s; SSRF: blokada localhost / link-local / metadata |
 
@@ -43,9 +45,9 @@ internal/mesh/heartbeat.go — obecność w Redis roju (agent:heartbeat:janusz, 
 | Poziom | Komenda | Zachowanie |
 |---|---|---|
 | `manual` | `/mode manual` | każde narzędzie za potwierdzeniem |
-| `auto` | `/mode auto` | Guard: mutacje git + zapis poza `work_root` |
-| `trusted` | `/mode trusted` | zapis wszędzie OK; git mutacje nadal pytają |
-| `full` | `/mode full` | zero pytań (także git) |
+| `auto` | `/mode auto` | Guard: mutacje git/github + zapis poza `work_root` |
+| `trusted` | `/mode trusted` | zapis wszędzie OK; git/github mutacje nadal pytają |
+| `full` | `/mode full` | zero pytań (także git/github) |
 
 Start: `agent.start_mode=auto` (lub trusted/full) w `config.properties`. W sesji: `/mode ?` albo
 Ctrl+T (cykl poziomów; przy `ui.simple_input=1` tylko `/mode …`). Wyniki narzędzi wchodzą rolą
@@ -67,16 +69,27 @@ Przy starcie CLI robi krótki `Ping` na `redis.url`, a gdy LAN niedostępny — 
 Banner pokazuje realny status (`ONLINE (addr)` / `ONLINE (addr, tailscale)` / `OFFLINE`).
 Brak Redisa nie blokuje CLI (brak tylko heartbeatu / nasłuchu `agent:chat`).
 
-## Szybki start
+## Szybki start (macOS / Linux)
 
 ```bash
-go build ./... && go vet ./...       # build
-./pull-models.sh                     # modele (qwen2.5-coder)
-go run ./cmd/softai-cli              # start (config.properties w katalogu bieżącym)
+./rebuild.sh --pull          # testy + binarka natywna
+gh auth login                # raz — GitHub dla Janusza
+./softai-cli
+# albo: ./run-janusz.sh
 ```
 
-Wymagania: Go ≥ 1.24, Ollama (lokalny stack tradera lub własna), Redis :6379 (opcjonalny — bez niego
-brak tylko heartbeatu), `gh` CLI dla operacji GitHub.
+Cross-build wszystkich OS: `./rebuild.sh --all` → `dist/softai-cli-{darwin,linux,windows}-{amd64,arm64}`.
+
+## Windows
+
+```powershell
+.\rebuild.ps1 -Pull
+gh auth login
+.\softai-cli.exe
+# cross: .\rebuild.ps1 -All
+```
+
+Wymagania: Go ≥ 1.24, Ollama, Redis :6379 (opcjonalny), **GitHub CLI (`gh`)** w PATH + `gh auth login`.
 
 Ollama HTTP: dial 10s / nagłówki 60s / cały stream max 3 min (brak wiszenia przy niedostępnej Ollamie).
 Fuzzy-find zwraca wynik tylko przy sensownym dopasowaniu (substring lub Levenshtein ≤ progu) — nie

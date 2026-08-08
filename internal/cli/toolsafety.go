@@ -38,8 +38,13 @@ func DefaultDocumentsRoot() string {
 
 // runCommandAllowlist — dozwolone pierwsze tokeny run_command (narzędzia build/inspekcja, bez mutacji systemu).
 var runCommandAllowlist = map[string]bool{
-	"go": true, "ls": true, "cat": true, "grep": true, "find": true,
+	// uniksowe + Windows odpowiedniki (cross-OS).
+	// git/gh NIE tu — idą przez execute_git_command / github_* (Guard mutacji).
+	"go": true,
+	"ls": true, "dir": true, "cat": true, "type": true,
+	"grep": true, "find": true, "findstr": true,
 	"head": true, "tail": true, "wc": true, "make": true,
+	"where": true, "which": true,
 }
 
 // findDangerousFlags — find bez shella nadal może -exec/-delete; blokujemy te flagi.
@@ -80,7 +85,7 @@ func findCommandSafe(fields []string) (bool, string) {
 	return true, ""
 }
 
-// guardReason — surowy Guard (niezależny od trybu): mutacja git albo zapis poza WorkRoot.
+// guardReason — surowy Guard (niezależny od trybu): mutacja git/github albo zapis poza WorkRoot.
 func guardReason(name string, args map[string]string) (bool, string) {
 	switch name {
 	case "execute_git_command":
@@ -92,6 +97,12 @@ func guardReason(name string, args map[string]string) (bool, string) {
 			return false, ""
 		}
 		return true, fmt.Sprintf("git '%s' zmienia stan repozytorium", fields[0])
+	case "github_write":
+		action := strings.ToLower(strings.TrimSpace(args["action"]))
+		if isGitHubMutating(action) {
+			return true, fmt.Sprintf("github_write '%s' zmienia stan na GitHubie", action)
+		}
+		return true, "github_write wymaga potwierdzenia"
 	case "write_file", "edit_file":
 		if !withinWorkRoot(args["path"]) {
 			return true, fmt.Sprintf("zapis POZA katalogiem roboczym %s", WorkRoot)
@@ -103,8 +114,8 @@ func guardReason(name string, args map[string]string) (bool, string) {
 // RequiresConfirmation — czy wywołanie wymaga potwierdzenia przy danym poziomie autonomii.
 //
 //	MANUAL  — każde narzędzie
-//	AUTO    — mutacje git + zapis poza WorkRoot
-//	TRUSTED — tylko mutacje git (zapis poza sandboxem wolny)
+//	AUTO    — mutacje git/github + zapis poza WorkRoot
+//	TRUSTED — mutacje git/github (zapis poza sandboxem wolny)
 //	FULL    — nigdy
 func RequiresConfirmation(mode ModeType, name string, argsRaw json.RawMessage) (bool, string) {
 	if mode == ModeFull {
@@ -114,13 +125,12 @@ func RequiresConfirmation(mode ModeType, name string, argsRaw json.RawMessage) (
 		return true, "tryb MANUAL — każde narzędzie wymaga potwierdzenia"
 	}
 
-	var args map[string]string
-	_ = json.Unmarshal(argsRaw, &args)
+	args := normalizeToolArgs(name, coerceArgsMap(argsRaw))
 	must, reason := guardReason(name, args)
 	if !must {
 		return false, ""
 	}
-	// TRUSTED: zapis poza WorkRoot przepuszczamy; git mutacje nadal Guard.
+	// TRUSTED: zapis poza WorkRoot przepuszczamy; git/github mutacje nadal Guard.
 	if mode == ModeTrusted && (name == "write_file" || name == "edit_file") {
 		return false, ""
 	}
