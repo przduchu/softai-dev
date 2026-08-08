@@ -45,4 +45,4 @@ Ten plik jest doklejany do promptu przy starcie CLI. Trzymaj się go jak regulam
 - `/compose` — długi prompt (TUI).
 - `/history` — przewijanie sesji.
 - `/thread new …` — czysty kontekst na nowy temat.
-- `/model 14` (domyślne) / `/model 7` / `/model toggle` — przełączanie 14B ↔ 7B.
+- `/model 7` (domyślne) / `/model 14` / `/model toggle` — przełączanie 7B ↔ 14B.

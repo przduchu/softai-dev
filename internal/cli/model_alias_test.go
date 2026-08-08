@@ -29,10 +29,10 @@ func TestPersistAndStartupModel(t *testing.T) {
 		t.Fatal("persisted should win over config")
 	}
 	SoftAIHome = t.TempDir() // empty — brak active_model
-	if ResolveStartupModel("") != Model14B {
-		t.Fatal("default 14b")
+	if ResolveStartupModel("") != Model7B {
+		t.Fatal("default 7b")
 	}
-	if ResolveStartupModel("7") != Model7B {
-		t.Fatal("config alias")
+	if ResolveStartupModel("14") != Model14B {
+		t.Fatal("config alias 14")
 	}
 }

@@ -1,6 +1,6 @@
 # softai-dev — Janusz: lokalny agent-koder (Go + Ollama)
 
-Natywny agent CLI w Go (`softai-cli`) pracujący na **lokalnym** LLM (Ollama, `qwen2.5-coder:14b`) —
+Natywny agent CLI w Go (`softai-cli`) pracujący na **lokalnym** LLM (Ollama, domyślnie `qwen2.5:7b`; `/model 14` → coder) —
 interaktywna pętla agentyczna w stylu claude-code: operator pisze po ludzku, Janusz sam decyduje
 o użyciu narzędzi (odczyt/zapis plików, komendy build, git), z twardymi bezpiecznikami.
 

@@ -16,7 +16,7 @@ if [ ! -f "config.properties" ]; then
     cat << 'EOF' > config.properties
 # Konfiguracja lokalnego backendu Ollama
 ollama.url=http://localhost:11434/api/chat
-ollama.model=qwen2.5-coder:14b
+ollama.model=qwen2.5:7b
 
 # Redis roju: LAN → Tailscale fallback
 redis.url=192.168.1.25:6379

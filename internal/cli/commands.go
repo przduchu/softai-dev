@@ -45,8 +45,8 @@ func handleSlashCommand(brain *AgentBrain, history *[]Message, input string) (ha
 		sub := strings.Fields(arg)
 		if len(sub) == 0 || sub[0] == "?" || sub[0] == "help" {
 			fmt.Printf("Aktywny model: \033[1m%s\033[0m\n", brain.Model)
-			fmt.Println("  /model 14     — qwen2.5-coder:14b (zalecane do kodu)")
-			fmt.Println("  /model 7      — qwen2.5:7b (lekki / szybki)")
+			fmt.Println("  /model 7      — qwen2.5:7b (domyślny / lekki)")
+			fmt.Println("  /model 14     — qwen2.5-coder:14b (lepsze tool-use)")
 			fmt.Println("  /model toggle — przełącz 7 ↔ 14")
 			fmt.Println("  /model list   — lista z Ollamy")
 			fmt.Println("  /model <nazwa>— dowolny tag Ollamy")

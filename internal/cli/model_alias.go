@@ -19,9 +19,9 @@ const (
 func ResolveModelAlias(s string) string {
 	s = strings.TrimSpace(s)
 	switch strings.ToLower(s) {
-	case "7", "7b", "small", "fast", "lite":
+	case "7", "7b", "small", "fast", "lite", "default":
 		return Model7B
-	case "14", "14b", "coder", "big", "default", "dev":
+	case "14", "14b", "coder", "big", "dev":
 		return Model14B
 	case "toggle", "swap", "switch":
 		return "" // obsługa w /model
@@ -55,7 +55,7 @@ func PersistModel(model string) error {
 	return os.WriteFile(activeModelPath(), []byte(model+"\n"), 0o644)
 }
 
-// ResolveStartupModel — kolejność: ~/.softai/active_model → config → default 14B.
+// ResolveStartupModel — kolejność: ~/.softai/active_model → config → default 7B.
 func ResolveStartupModel(fromConfig string) string {
 	if m := LoadPersistedModel(); m != "" {
 		return ResolveModelAlias(m)
@@ -63,5 +63,5 @@ func ResolveStartupModel(fromConfig string) string {
 	if m := strings.TrimSpace(fromConfig); m != "" {
 		return ResolveModelAlias(m)
 	}
-	return Model14B
+	return Model7B
 }
