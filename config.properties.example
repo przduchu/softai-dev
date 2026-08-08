@@ -20,6 +20,8 @@ agent.system_prompt=Jesteś Janusz — autonomiczny inżynier oprogramowania i k
 # agent.documents_root=/sciezka/do/Documents
 # Wątki + pamięć per wątek (domyślnie ~/.softai)
 # agent.softai_root=/sciezka/do/.softai
+# Preferencje operatora (doklejane do promptu przy starcie)
+# agent.operator_path=docs/OPERATOR.md
 
 # Tożsamość i autoryzacja aplikacji Janusz
 github.app_id=<APP_ID>

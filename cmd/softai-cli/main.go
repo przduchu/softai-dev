@@ -56,6 +56,15 @@ func main() {
 		systemPromptText += "\n\n=== KANON PRACY (bezwzględny) ===\n" + string(canonBytes)
 	}
 
+	// Preferencje operatora (Przemek) — docs/OPERATOR.md lub agent.operator_path.
+	opPath := p.GetString("agent.operator_path", "docs/OPERATOR.md")
+	if absOp, errAbs := filepath.Abs(opPath); errAbs == nil {
+		opPath = absOp
+	}
+	if opBytes, errOp := os.ReadFile(opPath); errOp == nil && len(opBytes) > 0 {
+		systemPromptText += "\n\n=== OPERATOR (preferencje Przemka — stosuj) ===\n" + string(opBytes)
+	}
+
 	// [#27] Kontekst lokalny operatora (mapa projektów, ścieżki) — opcjonalny, z configu.
 	if agentCtx := p.GetString("agent.context", ""); agentCtx != "" {
 		systemPromptText += "\n\n=== KONTEKST ŚRODOWISKA ===\n" + agentCtx
