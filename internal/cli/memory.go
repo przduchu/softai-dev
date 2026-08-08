@@ -90,12 +90,17 @@ func saveMemory(name, hook, content string) string {
 // recallMemory czyta pełną treść zapamiętanego faktu.
 func recallMemory(name string) string {
 	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "" || name == "list" || name == "*" || name == "?" {
+		return listMemoryFacts()
+	}
 	if !reMemName.MatchString(name) {
-		return "Błąd: niepoprawna nazwa faktu."
+		return "Błąd: niepoprawna nazwa faktu (kebab-case). Użyj recall_memory name=list albo search_thread_history dla rozmowy."
 	}
 	data, err := os.ReadFile(filepath.Join(memoryDir(), name+".md"))
 	if err != nil {
-		return fmt.Sprintf("Brak faktu '%s' w wątku %s (%v). Indeks: sekcja PAMIĘĆ. Kontynuuj bez tej pamięci.", name, CurrentThreadID, err)
+		return fmt.Sprintf(
+			"Brak faktu '%s' w wątku %s.\n%s\nJeśli szukasz LISTY ZADAŃ / propozycji z rozmowy (nie faktu) → search_thread_history query=%q",
+			name, CurrentThreadID, listMemoryFacts(), name)
 	}
 	return string(data)
 }

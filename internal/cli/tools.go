@@ -203,13 +203,27 @@ var AgentTools = []Tool{
 		Type: "function",
 		Function: FunctionDesc{
 			Name:        "recall_memory",
-			Description: "Odczytuje pełną treść faktu z pamięci aktywnego wątku (indeks w prompcie, sekcja PAMIĘĆ).",
+			Description: "Odczytuje FAKT z memory/ aktywnego wątku (nie historię czatu). name=list → lista faktów. Lista zadań z rozmowy → search_thread_history.",
 			Parameters: Parameters{
 				Type: "object",
 				Properties: map[string]Property{
-					"name": {Type: "string", Description: "Identyfikator faktu z indeksu."},
+					"name": {Type: "string", Description: "Slug faktu albo 'list'."},
 				},
 				Required: []string{"name"},
+			},
+		},
+	},
+	{
+		Type: "function",
+		Function: FunctionDesc{
+			Name:        "search_thread_history",
+			Description: "Szuka w historii ROZMOWY aktywnego wątku (~/.softai/threads/<id>/history.json). Używaj gdy operator pyta 'pamiętasz ostatnią listę/zadania/propozycje' — to NIE jest recall_memory.",
+			Parameters: Parameters{
+				Type: "object",
+				Properties: map[string]Property{
+					"query": {Type: "string", Description: "Fraza, np. 'lista zadań', 'podsumowanie', 'zmiany', 'propozycje'."},
+				},
+				Required: []string{"query"},
 			},
 		},
 	},
@@ -305,6 +319,8 @@ func normalizeToolArgs(name string, args map[string]string) map[string]string {
 		aliasFill("hook", "summary", "hint")
 	case "recall_memory":
 		aliasFill("name", "key", "id")
+	case "search_thread_history":
+		aliasFill("query", "q", "phrase", "search", "text", "pattern")
 	case "github_issues":
 		aliasFill("repo", "repository", "project")
 		aliasFill("what", "query", "type")
@@ -497,6 +513,9 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage, confir
 
 	case "recall_memory": // [#12/F2]
 		return recallMemory(args["name"])
+
+	case "search_thread_history":
+		return searchThreadHistory(args["query"])
 
 	case "web_fetch": // [#18]
 		return webFetch(args["url"])

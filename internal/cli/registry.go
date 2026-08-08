@@ -45,6 +45,7 @@ func init() {
 		{Name: "github_write", Risk: RiskMutate},
 		{Name: "save_memory", Risk: RiskMutate},
 		{Name: "recall_memory", Risk: RiskRead},
+		{Name: "search_thread_history", Risk: RiskRead},
 		{Name: "web_fetch", Risk: RiskNetwork},
 		{Name: "run_command", Risk: RiskNetwork},
 	}

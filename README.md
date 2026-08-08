@@ -39,6 +39,7 @@ internal/mesh/heartbeat.go — obecność w Redis roju (agent:heartbeat:janusz, 
 | `github_issues` | odczyt issues/PR/diff/checks/`gh auth status` | wymaga `gh auth login` (Win/Linux/macOS) |
 | `github_write` | `pr_create`, `issue_create`, `comment`, `pr_merge` | **Guard** jak mutacje git |
 | `save_memory`, `recall_memory` | pamięć faktów **per wątek** | `~/.softai/threads/<id>/memory` |
+| `search_thread_history` | szukaj w historii rozmowy wątku | gdy „pamiętasz ostatnią listę…” |
 | `web_fetch` | pobranie URL | timeout 20s; SSRF: blokada localhost / link-local / metadata |
 | `web_search` | DuckDuckGo HTML (2C, `tools_extra=search`) | network |
 | `code_search` | `rg` lub fallback `grep_content` | read |

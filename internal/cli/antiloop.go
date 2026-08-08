@@ -36,9 +36,10 @@ func toolSignature(name string, argsRaw json.RawMessage) string {
 		return name + "|p=" + args["path"] + "|pat=" + args["pattern"] + "|g=" + args["glob"]
 	case "list_directory", "read_file":
 		return name + "|path=" + filepath.Clean(args["path"])
-	case "save_memory":
-		// ten sam name = ta sama „szuflada” faktu — nie nadpisuj w pętli w jednej turze
+	case "save_memory", "recall_memory":
 		return name + "|n=" + strings.ToLower(strings.TrimSpace(args["name"]))
+	case "search_thread_history":
+		return name + "|q=" + strings.ToLower(strings.TrimSpace(args["query"]))
 	default:
 		return name + "|" + string(argsRaw)
 	}
