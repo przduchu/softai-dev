@@ -62,17 +62,23 @@ func parseChatEntry(values map[string]interface{}, agent string) (ChatMsg, bool)
 }
 
 // StartChatListener — uruchamia nasłuch (wołane z main przy agent.redis_listen=1).
+// rdb=nil → no-op (Redis OFFLINE przy starcie).
 func StartChatListener(rdb *redis.Client, agent string) {
+	if rdb == nil {
+		return
+	}
 	ChatFeed = make(chan ChatMsg, 16)
 	go func() {
-		ctx := context.Background()
 		cursorKey := "agent:chat:stream_id:" + strings.ToLower(agent)
-		last, _ := rdb.Get(ctx, cursorKey).Result()
+		getCtx, getCancel := context.WithTimeout(context.Background(), 3*time.Second)
+		last, _ := rdb.Get(getCtx, cursorKey).Result()
+		getCancel()
 		if strings.TrimSpace(last) == "" {
 			last = "$" // start od TERAZ (zaległości sprzed pierwszego uruchomienia nie przetwarzamy)
 		}
 		for {
-			res, err := rdb.XRead(ctx, &redis.XReadArgs{
+			// XREAD BLOCK ma własny timeout (Block); kontekst bez deadline, żeby nie uciąć bloku.
+			res, err := rdb.XRead(context.Background(), &redis.XReadArgs{
 				Streams: []string{"agent:chat:stream", last},
 				Count:   16,
 				Block:   30 * time.Second,
@@ -86,7 +92,9 @@ func StartChatListener(rdb *redis.Client, agent string) {
 			for _, s := range res {
 				for _, m := range s.Messages {
 					last = m.ID
-					_ = rdb.Set(ctx, cursorKey, last, 0).Err()
+					setCtx, setCancel := context.WithTimeout(context.Background(), 3*time.Second)
+					_ = rdb.Set(setCtx, cursorKey, last, 0).Err()
+					setCancel()
 					msg, ok := parseChatEntry(m.Values, agent)
 					if !ok || strings.EqualFold(msg.Sender, agent) {
 						continue // puste / własne (anty-pętla)

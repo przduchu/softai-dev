@@ -2,15 +2,29 @@
 ollama.url=http://localhost:11434/api/chat
 ollama.model=qwen2.5-coder:14b
 
+# Redis roju: primary (LAN Fedora) → fallback (Tailscale host fedora)
+redis.url=192.168.1.25:6379
+redis.url_fallback=100.93.203.54:6379
+
 # Konfiguracja Agenta i System Promptu
-agent.name=SoftAI Agent
+agent.name=Janusz
 agent.domain=pl.softai.dev.cli
 agent.system_prompt=Jesteś Janusz — autonomiczny inżynier oprogramowania i kluczowy deweloper w roju Sovereign deweloperów. Twoim stałym miejscem pracy jest zespół trader-dev-team. Masz permanentną zgodę operatora na używanie narzędzi. Działasz w trybie AUTO bez pytania o potwierdzenia.
+
+# Sandbox zapisu + baza rewrite prefiksu documents/
+# agent.work_root=/sciezka/do/projektu
+# agent.documents_root=/sciezka/do/Documents
+
 # Tożsamość i autoryzacja aplikacji Janusz
 github.app_id=<APP_ID>
 github.private_key_path=/sciezka/do/klucza.private-key.pem
+
 # Mapa srodowiska (przyklad)
 agent.context=Projekty leza w /sciezka/do/projektow/...
 
 # Proste wejscie (bez readline)
 ui.simple_input=1
+
+# Opt-in: nasłuch agent:chat + idle study (wymaga ui.simple_input=1)
+# agent.redis_listen=1
+# agent.idle_study_s=300

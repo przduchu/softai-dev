@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -257,7 +258,13 @@ func RunSession(brain *AgentBrain, history []Message) error {
 			holdBuffer := ""
 			holding := true
 			suppress := false
+
+			fmt.Print("🤔 \033[1;30m[Janusz analizuje kontekst...]\033[0m\r")
+
 			resultMessage, err := brain.Think(history, func(delta string) {
+				if !printedPrefix {
+					fmt.Print("\033[K") // Wyczyszczenie linii "Janusz analizuje"
+				}
 				if suppress {
 					return
 				}
@@ -279,7 +286,9 @@ func RunSession(brain *AgentBrain, history []Message) error {
 				}
 				fmt.Print(delta)
 			})
-			if printedPrefix {
+			if !printedPrefix {
+				fmt.Print("\033[K")
+			} else {
 				fmt.Println()
 			}
 			if err != nil {
@@ -330,8 +339,10 @@ func RunSession(brain *AgentBrain, history []Message) error {
 				_ = json.Unmarshal(tool.Function.Arguments, &args)
 				if path, ok := args["path"]; ok {
 					if strings.HasPrefix(path, "documents/") || strings.HasPrefix(path, "./documents/") {
-						fixedPath := strings.Replace(path, "documents/", "/mnt/c/Users/przem/Documents/", 1)
-						fixedPath = strings.Replace(fixedPath, "./", "", 1)
+						// Prefiks documents/ → agent.documents_root (domyślnie $HOME/Documents).
+						rest := strings.TrimPrefix(path, "./")
+						rest = strings.TrimPrefix(rest, "documents/")
+						fixedPath := filepath.Join(DocumentsRoot, rest)
 						args["path"] = fixedPath
 						newArgsBytes, _ := json.Marshal(args)
 						tool.Function.Arguments = json.RawMessage(newArgsBytes)
@@ -340,6 +351,7 @@ func RunSession(brain *AgentBrain, history []Message) error {
 
 				// [#4] Mutacje (git commit/push, zapis poza WorkRoot) wymagają potwierdzenia TAKŻE w AUTO.
 				mustConfirm, reason := RequiresConfirmation(tool.Function.Name, tool.Function.Arguments)
+				approved := false
 				if brain.CurrentMode == ModeManual || mustConfirm {
 					if mustConfirm && brain.CurrentMode == ModeAuto {
 						fmt.Printf("\n🛡️  \033[1;33m[Guard AUTO]\033[0m %s — wymagane potwierdzenie mimo trybu AUTO.\n", reason)
@@ -353,16 +365,15 @@ func RunSession(brain *AgentBrain, history []Message) error {
 						fmt.Printf("\n⚠️  [Żądanie Autononii] Janusz chce uruchomić narzędzie: \033[1;35m%s %s\033[0m\n", tool.Function.Name, string(tool.Function.Arguments))
 					}
 					approval, errApp := readInput("🤔 [ENTER/tak] zezwól, [cokolwiek innego] zablokuj: ")
-					// [#27/#30] Zgoda = puste ENTER albo odpowiedź ZACZYNAJĄCA się od słowa twierdzącego
-					// (realne przypadki: 'tak', 'potiwerdzam autonowię Janusza' — literówki włącznie, stąd prefiksy).
-					// Ctrl+T na promptcie zgody przełącza w AUTO — wtedy też traktujemy jako zgodę.
+					// [#27/#30] Zgoda = puste ENTER albo odpowiedź ZACZYNAJĄCA się od słowa twierdzącego.
+					// Odmowa NIGDY nie jest nadpisywana trybem AUTO (fix: wcześniej ModeAuto = auto-approve).
 					ans := strings.ToLower(strings.TrimSpace(approval))
 					firstWord := ans
 					if i := strings.IndexAny(ans, " \t"); i > 0 {
 						firstWord = ans[:i]
 					}
 					affirmPrefixes := []string{"tak", "potw", "potiw", "zgod", "zgadz", "ok", "okej", "dawaj", "zezwal", "jedz", "jedź", "y", "yes", "t"}
-					approved := errApp == nil && ans == ""
+					approved = errApp == nil && ans == ""
 					if !approved && errApp == nil {
 						for _, p := range affirmPrefixes {
 							if strings.HasPrefix(firstWord, p) {
@@ -370,9 +381,6 @@ func RunSession(brain *AgentBrain, history []Message) error {
 								break
 							}
 						}
-					}
-					if !approved && errApp == nil && brain.CurrentMode == ModeAuto {
-						approved = true // operator przełączył w AUTO w trakcie pytania = intencja zgody
 					}
 					if !approved {
 						fmt.Println("❌ \033[1;31m[Blokada] Wykonanie narzędzia przerwane przez operatora.\033[0m")
@@ -383,10 +391,12 @@ func RunSession(brain *AgentBrain, history []Message) error {
 						})
 						continue
 					}
+				} else {
+					approved = true // AUTO + brak mustConfirm
 				}
 
 				fmt.Printf("⚙️  \033[35m[Autonomia Real-time]\033[0m Executing: %s %s\n", tool.Function.Name, string(tool.Function.Arguments))
-				toolResult := executeTool(brain, tool.Function.Name, tool.Function.Arguments)
+				toolResult := executeTool(brain, tool.Function.Name, tool.Function.Arguments, approved)
 
 				// [#1] wynik narzędzia jako role:"tool" (format treningowy qwen; treść pliku przestaje
 				// wchodzić kanałem operatora = zamknięcie wektora prompt-injection przez read_file)

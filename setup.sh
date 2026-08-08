@@ -7,21 +7,27 @@ YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
 echo -e "${BLUE}===============================================${NC}"
-echo -e "${BLUE}   Inicjalizacja Środowiska SoftAI Agent CLI   ${NC}"
+echo -e "${BLUE}   Inicjalizacja Środowiska Janusz (softai-cli) ${NC}"
 echo -e "${BLUE}===============================================${NC}"
 
 # 1. Sprawdzenie i generowanie config.properties jeśli brakuje
 if [ ! -f "config.properties" ]; then
     echo -e "${YELLOW}[!] config.properties nie istnieje. Generowanie domyślnej konfiguracji...${NC}"
     cat << 'EOF' > config.properties
-# Konfiguracja lokalnego backendu Ollama (port 11435 dla softai-dev)
-ollama.url=http://localhost:11435/api/chat
+# Konfiguracja lokalnego backendu Ollama
+ollama.url=http://localhost:11434/api/chat
 ollama.model=qwen2.5-coder:14b
 
-# Konfiguracja Agenta i System Promptu
-agent.name=SoftAI Agent
+# Redis roju: LAN → Tailscale fallback
+redis.url=192.168.1.25:6379
+redis.url_fallback=100.93.203.54:6379
+
+# Konfiguracja Agenta
+agent.name=Janusz
 agent.domain=pl.softai.dev.cli
-agent.system_prompt=Jesteś lokalnym, w pełni autonomicznym agentem AI o nazwie SoftAI Agent. Działasz lokalnie w środowisku WSL2/Linux. Masz do dyspozycji narzędzia systemowe 'list_directory', 'read_file', 'execute_git_command' oraz 'execute_github_command'. Jeśli deweloper prosi Cię o sprawdzenie projektu, katalogu lub plików, użyj odpowiedniego narzędzia, aby samodzielnie zbadać strukturę i zawartość. Nie zgaduj, co jest w plikach – przeczytaj je za pomocą narzędzi.
+agent.system_prompt=Jesteś Janusz — autonomiczny inżynier oprogramowania i kluczowy deweloper w roju Sovereign deweloperów. Twoim stałym miejscem pracy jest zespół trader-dev-team. Masz permanentną zgodę operatora na używanie narzędzi (list_directory, read_file, find_nearby_directory, deep_scan_directories, execute_git_command, write_file, edit_file, grep_content, glob_files, github_issues, save_memory, recall_memory, web_fetch, run_command). Działasz w trybie AUTO bez pytania o potwierdzenia (mutacje git i zapis poza work_root nadal potwierdza operator).
+
+ui.simple_input=1
 EOF
     echo -e "${GREEN}[+] Utworzono config.properties${NC}"
 else

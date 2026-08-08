@@ -211,7 +211,7 @@ var AgentTools = []Tool{
 		Type: "function",
 		Function: FunctionDesc{
 			Name:        "run_command",
-			Description: "Uruchamia polecenie z ALLOWLISTY (go, ls, cat, grep, find, head, tail, wc, make) — build/testy/inspekcja. Bez shella.",
+			Description: "Uruchamia polecenie z ALLOWLISTY (go, ls, cat, grep, find, head, tail, wc, make) — build/testy/inspekcja. Bez shella. find bez -exec/-delete.",
 			Parameters: Parameters{
 				Type: "object",
 				Properties: map[string]Property{
@@ -224,7 +224,9 @@ var AgentTools = []Tool{
 	},
 }
 
-func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage) string {
+// executeTool — Adapter narzędzi. confirmed=true gdy operator już zatwierdził wywołanie
+// (wtedy write/edit poza WorkRoot jest dozwolone — CANON §4 / Guard AUTO).
+func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage, confirmed bool) string {
 	var args map[string]string
 	_ = json.Unmarshal(argsRaw, &args)
 
@@ -307,8 +309,8 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage) string
 
 	case "write_file": // [#4]
 		path := args["path"]
-		if !withinWorkRoot(path) {
-			return fmt.Sprintf("Odmowa: zapis poza katalogiem roboczym %s.", WorkRoot)
+		if !withinWorkRoot(path) && !confirmed {
+			return fmt.Sprintf("Odmowa: zapis poza katalogiem roboczym %s (wymaga potwierdzenia operatora).", WorkRoot)
 		}
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return fmt.Sprintf("Błąd: %v", err)
@@ -320,8 +322,8 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage) string
 
 	case "edit_file": // [#4]
 		path := args["path"]
-		if !withinWorkRoot(path) {
-			return fmt.Sprintf("Odmowa: edycja poza katalogiem roboczym %s.", WorkRoot)
+		if !withinWorkRoot(path) && !confirmed {
+			return fmt.Sprintf("Odmowa: edycja poza katalogiem roboczym %s (wymaga potwierdzenia operatora).", WorkRoot)
 		}
 		content, err := os.ReadFile(path)
 		if err != nil {
@@ -399,6 +401,11 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage) string
 		}
 		if !runCommandAllowlist[fields[0]] {
 			return fmt.Sprintf("Odmowa: '%s' spoza allowlisty (dozwolone: go, ls, cat, grep, find, head, tail, wc, make).", fields[0])
+		}
+		if fields[0] == "find" {
+			if ok, bad := findCommandSafe(fields); !ok {
+				return fmt.Sprintf("Odmowa: find z flagą '%s' zabronione (bezpiecznik: bez -exec/-delete/-ok).", bad)
+			}
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 		defer cancel()
