@@ -224,11 +224,88 @@ var AgentTools = []Tool{
 	},
 }
 
+// coerceArgsMap — JSON arguments → map[string]string (liczby/bool też jako string).
+func coerceArgsMap(argsRaw json.RawMessage) map[string]string {
+	out := map[string]string{}
+	var generic map[string]interface{}
+	if json.Unmarshal(argsRaw, &generic) != nil {
+		var onlyStr map[string]string
+		_ = json.Unmarshal(argsRaw, &onlyStr)
+		return onlyStr
+	}
+	for k, v := range generic {
+		switch t := v.(type) {
+		case string:
+			out[k] = t
+		case float64:
+			out[k] = fmt.Sprintf("%v", t)
+		case bool:
+			out[k] = fmt.Sprintf("%v", t)
+		default:
+			b, _ := json.Marshal(t)
+			out[k] = string(b)
+		}
+	}
+	return out
+}
+
+// normalizeToolArgs — aliasy kluczy, które model 7B/14B myli z kanonicznymi nazwami.
+// Realny case: find_nearby_directory {"dir":"softai-dev"} zamiast search_phrase → puste szukanie.
+func normalizeToolArgs(name string, args map[string]string) map[string]string {
+	if args == nil {
+		args = map[string]string{}
+	}
+	aliasFill := func(canonical string, alts ...string) {
+		if strings.TrimSpace(args[canonical]) != "" {
+			return
+		}
+		for _, a := range alts {
+			if v := strings.TrimSpace(args[a]); v != "" {
+				args[canonical] = v
+				return
+			}
+		}
+	}
+	switch name {
+	case "find_nearby_directory", "deep_scan_directories":
+		aliasFill("search_phrase", "dir", "directory", "folder", "query", "phrase", "q", "name", "path", "target")
+	case "list_directory", "read_file", "write_file", "edit_file", "grep_content", "glob_files":
+		aliasFill("path", "dir", "directory", "folder", "file", "filepath", "filename")
+	case "run_command":
+		aliasFill("command", "cmd", "shell")
+		aliasFill("dir", "cwd", "path", "directory")
+	case "execute_git_command":
+		aliasFill("subcommand", "command", "cmd", "args")
+		aliasFill("repo", "path", "directory", "dir")
+	case "web_fetch":
+		aliasFill("url", "uri", "link", "href")
+	case "save_memory":
+		aliasFill("name", "key", "id", "title")
+		aliasFill("content", "text", "body", "value")
+		aliasFill("hook", "summary", "hint")
+	case "recall_memory":
+		aliasFill("name", "key", "id")
+	case "github_issues":
+		aliasFill("repo", "repository", "project")
+		aliasFill("what", "query", "type", "action")
+	}
+	return args
+}
+
+// normalizeToolArgsJSON — jak normalizeToolArgs, ale na surowym JSON (przepisz arguments w ToolCall).
+func normalizeToolArgsJSON(name string, argsRaw json.RawMessage) json.RawMessage {
+	args := normalizeToolArgs(name, coerceArgsMap(argsRaw))
+	b, err := json.Marshal(args)
+	if err != nil {
+		return argsRaw
+	}
+	return b
+}
+
 // executeTool — Adapter narzędzi. confirmed=true gdy operator już zatwierdził wywołanie
 // (wtedy write/edit poza WorkRoot jest dozwolone — CANON §4 / Guard AUTO).
 func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage, confirmed bool) string {
-	var args map[string]string
-	_ = json.Unmarshal(argsRaw, &args)
+	args := normalizeToolArgs(name, coerceArgsMap(argsRaw))
 
 	switch name {
 	case "list_directory":
@@ -278,20 +355,26 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage, confir
 		return string(content)
 
 	case "find_nearby_directory":
-		phrase := args["search_phrase"]
+		phrase := strings.TrimSpace(args["search_phrase"])
+		if phrase == "" {
+			return "Błąd: brak search_phrase. Użyj arguments {\"search_phrase\":\"softai-dev\"} (aliasy: dir/query/phrase)."
+		}
 		results := fuzzyFindDirectories(brain, phrase, false)
 		if len(results) == 0 {
 			return fmt.Sprintf("Nie znaleziono (szybki skan HOME→Documents→pr→CWD) dla: '%s'. Spróbuj deep_scan_directories albo inną frazę.", phrase)
 		}
-		return fmt.Sprintf("Dopasowania LIKE (katalogi+pliki, home-first):\n%s", strings.Join(results, "\n"))
+		return fmt.Sprintf("Dopasowania LIKE (katalogi+pliki, home-first):\n%s\n\n[Masz ścieżki — NIE pytaj operatora o skan. list_directory/read_file na znalezionych path.]", strings.Join(results, "\n"))
 
 	case "deep_scan_directories":
-		phrase := args["search_phrase"]
+		phrase := strings.TrimSpace(args["search_phrase"])
+		if phrase == "" {
+			return "Błąd: brak search_phrase. Użyj arguments {\"search_phrase\":\"…\"} (aliasy: dir/query/phrase)."
+		}
 		results := fuzzyFindDirectories(brain, phrase, true)
 		if len(results) == 0 {
 			return fmt.Sprintf("Głęboki skan LIKE nie zwrócił wyników dla: '%s'", phrase)
 		}
-		return fmt.Sprintf("Głęboki skan LIKE (katalogi+pliki):\n%s", strings.Join(results, "\n"))
+		return fmt.Sprintf("Głęboki skan LIKE (katalogi+pliki):\n%s\n\n[Masz ścieżki — NIE pytaj operatora. Kontynuuj list_directory/read_file.]", strings.Join(results, "\n"))
 
 	case "execute_git_command":
 		fields := strings.Fields(args["subcommand"])
