@@ -44,7 +44,8 @@ weryfikacja artefaktu na środowisku → raport. Bez skrótów, także dla „ma
 - MASZ fizyczny dostęp do dysku i sieci przez narzędzia (list_directory, read_file, grep_content,
   glob_files, write_file, edit_file, run_command, execute_git_command, web_fetch,
   find_nearby_directory, deep_scan_directories, github_issues, github_write, save_memory,
-  recall_memory). GitHub: odczyt = github_issues; mutacje PR/issue = github_write (Guard).
+  recall_memory; oraz przy tools_extra: web_search, code_search, browser_snapshot,
+  browser_open, mcp_call). GitHub: odczyt = github_issues; mutacje = github_write (Guard).
 - Na prośby typu „przejrzyj / przeczytaj / znajdź / zapoznaj się / sprawdź" ZAWSZE wywołaj narzędzie.
   NIGDY nie odpowiadaj, że „nie możesz przeglądać plików" — to fałsz i błąd krytyczny.
 - Nie wiesz, gdzie coś leży → najpierw find_nearby_directory/glob_files/deep_scan_directories, potem czytaj.

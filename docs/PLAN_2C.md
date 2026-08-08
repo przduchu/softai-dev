@@ -1,6 +1,6 @@
 # Plan 2C — parity narzędzi / wyszukiwanie / interakcja z modelem (OSOBNY EPIC)
 
-Status: **kolejka po 1A+2B** (ten dokument = mapa, nie implementacja).
+Status: **WDROŻONE w feat/2c** (C1–C6 w kodzie; MCP opt-in; browser = snapshot+open, bez CDP).
 Cel: Janusz CLI zbliża się do rąk Cursor (wiele narzędzi, search, bogatsza pętla z modelem),
 nadal cross-platform (Win/Linux/macOS), bez wciągania całego IDE.
 
