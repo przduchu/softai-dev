@@ -356,8 +356,8 @@ func RunSession(brain *AgentBrain, history []Message) error {
 				}
 			}
 			if err != nil {
-				// [#3] pokazujemy przyczynę (HTTP status/treść błędu Ollamy), nie generyczny komunikat
-				fmt.Printf("\n❌ Błąd LLM: %v\n", err)
+				// Wieloliniowy komunikat z classifyOllama* — bez mylącego „Błąd LLM”.
+				fmt.Printf("\n❌ %v\n", err)
 				break
 			}
 

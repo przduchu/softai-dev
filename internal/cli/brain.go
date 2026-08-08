@@ -12,20 +12,45 @@ import (
 	"time"
 )
 
-// Timeouty HTTP do Ollamy: dial/nagłówki krótkie (nie wisimy przy starcie),
-// cały stream dłuższy (długie myślenie + tool JSON).
+// Timeouty HTTP do Ollamy.
+// Nagłówki muszą znieść cold-load / swap modelu na LAN (zdarza się >60s zanim Ollama
+// w ogóle wyśle Response headers — wtedy CLI raportowało „timeout awaiting response headers”).
+// Client.Timeout = cały request (dial+headers+stream), więc musi być wyraźnie dłuższy niż header.
 const (
-	ollamaDialTimeout    = 10 * time.Second
-	ollamaHeaderTimeout  = 60 * time.Second
-	ollamaStreamTimeout  = 3 * time.Minute
+	defaultOllamaDialTimeout   = 15 * time.Second
+	defaultOllamaHeaderTimeout = 3 * time.Minute
+	defaultOllamaStreamTimeout = 10 * time.Minute
 )
 
-var ollamaHTTPClient = &http.Client{
-	Timeout: ollamaStreamTimeout,
-	Transport: &http.Transport{
-		DialContext:           (&net.Dialer{Timeout: ollamaDialTimeout}).DialContext,
-		ResponseHeaderTimeout: ollamaHeaderTimeout,
-	},
+var (
+	ollamaDialTimeout   = defaultOllamaDialTimeout
+	ollamaHeaderTimeout = defaultOllamaHeaderTimeout
+	ollamaStreamTimeout = defaultOllamaStreamTimeout
+	ollamaHTTPClient    = newOllamaHTTPClient()
+)
+
+func newOllamaHTTPClient() *http.Client {
+	return &http.Client{
+		Timeout: ollamaStreamTimeout,
+		Transport: &http.Transport{
+			DialContext:           (&net.Dialer{Timeout: ollamaDialTimeout}).DialContext,
+			ResponseHeaderTimeout: ollamaHeaderTimeout,
+		},
+	}
+}
+
+// ConfigureOllamaTimeouts — opcjonalnie z config.properties (sekundy; 0 = zostaw default).
+func ConfigureOllamaTimeouts(dialSec, headerSec, streamSec int) {
+	if dialSec > 0 {
+		ollamaDialTimeout = time.Duration(dialSec) * time.Second
+	}
+	if headerSec > 0 {
+		ollamaHeaderTimeout = time.Duration(headerSec) * time.Second
+	}
+	if streamSec > 0 {
+		ollamaStreamTimeout = time.Duration(streamSec) * time.Second
+	}
+	ollamaHTTPClient = newOllamaHTTPClient()
 }
 
 type ModeType string
@@ -258,7 +283,7 @@ func (b *AgentBrain) Think(history []Message, onDelta func(string)) (Message, er
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := ollamaHTTPClient.Do(req)
 	if err != nil {
-		return Message{}, fmt.Errorf("Ollama: %w (timeout dial=%s / stream=%s)", err, ollamaDialTimeout, ollamaStreamTimeout)
+		return Message{}, formatOllamaTransportError(b.OllamaURL, b.Model, err)
 	}
 	defer resp.Body.Close()
 
@@ -266,7 +291,7 @@ func (b *AgentBrain) Think(history []Message, onDelta func(string)) (Message, er
 	// wracają jako err z treścią — użytkownik widzi przyczynę zamiast pustej odpowiedzi.
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return Message{}, fmt.Errorf("Ollama HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return Message{}, formatOllamaHTTPError(b.OllamaURL, b.Model, resp.StatusCode, string(body))
 	}
 
 	// [#15] Odpowiedź streamowana to JSON-lines: {"message":{...},"done":false} ... {"done":true}.
