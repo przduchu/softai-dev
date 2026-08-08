@@ -32,7 +32,7 @@ agent.start_mode=auto
 # 2C: ekstra toolse (csv): search,browser,mcp | all
 agent.tools_extra=search,browser
 # mcp.servers=fs:npx -y @modelcontextprotocol/server-filesystem /tmp
-# agent.round_budget=15
+# agent.round_budget=40
 
 # Proste wejscie (bez readline) — wtedy Ctrl+T niedostępne, użyj /mode …
 ui.simple_input=1

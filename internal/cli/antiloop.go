@@ -11,8 +11,8 @@ import (
 	"strings"
 )
 
-// MaxSaveMemoryPerTurn — 7B potrafi spalić 15 rund na kolejne save_memory z nowymi slugami.
-const MaxSaveMemoryPerTurn = 2
+// MaxSaveMemoryPerTurn — anty-flood; przy większych analizach 5 faktów/turę wystarcza.
+const MaxSaveMemoryPerTurn = 5
 
 func countToolInLog(namePrefix string, log []string) int {
 	n := 0

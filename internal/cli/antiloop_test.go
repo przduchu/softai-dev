@@ -63,6 +63,6 @@ func TestAntiLoopSaveMemoryGlobalCap(t *testing.T) {
 	extra, _ := json.Marshal(map[string]string{"name": "fakt-extra", "content": "x", "hook": "h"})
 	skip, msg, _ := shouldSkipRepeatedTool("save_memory", extra, log)
 	if !skip || !strings.Contains(msg, "limit") {
-		t.Fatalf("3rd distinct save_memory must hit global cap, msg=%q", msg)
+		t.Fatalf("%d+1 distinct save_memory must hit global cap, msg=%q", MaxSaveMemoryPerTurn, msg)
 	}
 }
