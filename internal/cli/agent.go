@@ -291,6 +291,7 @@ func RunSession(brain *AgentBrain, history []Message) error {
 
 		// [#2] Pętla rund narzędziowych z twardym limitem (zapętlony model nie kręci się w nieskończoność).
 		stallNudges := 0 // [#36] licznik dopaleń anti-stall per zapytanie
+		toolLog := []string{} // anti-loop: sygnatury tooli w całej turze operatora
 		roundLimit := maxToolRounds
 		if brain.RoundBudget > 0 {
 			roundLimit = brain.RoundBudget
@@ -417,6 +418,16 @@ func RunSession(brain *AgentBrain, history []Message) error {
 						newArgsBytes, _ := json.Marshal(args)
 						tool.Function.Arguments = json.RawMessage(newArgsBytes)
 					}
+				}
+
+				if skip, msg, newLog := shouldSkipRepeatedTool(tool.Function.Name, tool.Function.Arguments, toolLog); skip {
+					fmt.Printf("🛑 \033[33m[Anti-loop]\033[0m pominięto powtórkę: %s\n", tool.Function.Name)
+					history = append(history, Message{Role: "tool", Name: tool.Function.Name, Content: msg +
+						fmt.Sprintf("\n\n[AKTUALNE ZADANIE: %s — kontynuuj BEZ powtórek skanu]", userInputTrimmed)})
+					toolLog = newLog
+					continue
+				} else {
+					toolLog = newLog
 				}
 
 				// [#4] Guard wg poziomu: MANUAL wszystko; AUTO git+poza sandbox; TRUSTED tylko git; FULL nic.

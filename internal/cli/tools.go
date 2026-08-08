@@ -349,11 +349,13 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage, confir
 
 	switch name {
 	case "list_directory":
-		files, err := os.ReadDir(args["path"])
+		path := resolveProjectPath(args["path"])
+		args["path"] = path
+		files, err := os.ReadDir(path)
 		if err != nil {
 			// [#29] Błędna ścieżka NIE może uczyć modelu "nie mam dostępu" — podpowiadamy sąsiadów
 			// z katalogu nadrzędnego, żeby następny ruch był oczywisty.
-			parent := filepath.Dir(strings.TrimRight(args["path"], "/\\"))
+			parent := filepath.Dir(strings.TrimRight(path, "/\\"))
 			hint := ""
 			if entries, e2 := os.ReadDir(parent); e2 == nil {
 				var names []string
@@ -378,14 +380,16 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage, confir
 		return strings.Join(result, "\n") + namesOnlyAnchor
 
 	case "read_file":
+		path := resolveProjectPath(args["path"])
+		args["path"] = path
 		// [#36] Model wymyśla ścieżki-pliki dla katalogów (np. 'trader-dev-team.md') i po błędzie
 		// spada do deep-scanu całego dysku. Błąd ma prowadzić PROSTO do następnego ruchu.
-		if st, serr := os.Stat(args["path"]); serr == nil && st.IsDir() {
-			return fmt.Sprintf("Błąd: %s to KATALOG, nie plik. Użyj list_directory na nim, potem read_file na konkretnym pliku z listy.", args["path"])
+		if st, serr := os.Stat(path); serr == nil && st.IsDir() {
+			return fmt.Sprintf("Błąd: %s to KATALOG, nie plik. Użyj list_directory na nim, potem read_file na konkretnym pliku z listy.", path)
 		}
-		content, err := os.ReadFile(args["path"])
+		content, err := os.ReadFile(path)
 		if err != nil {
-			return fmt.Sprintf("Błąd: %v%s", err, parentHint(args["path"]))
+			return fmt.Sprintf("Błąd: %v%s", err, parentHint(path))
 		}
 		// [#2] Cap rozmiaru: jeden duży plik (log/binarka) nie może wysadzić okna kontekstu 14B.
 		if len(content) > maxReadFileBytes {
@@ -403,7 +407,7 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage, confir
 		if len(results) == 0 {
 			return fmt.Sprintf("Nie znaleziono (szybki skan HOME→Documents→pr→CWD) dla: '%s'. Spróbuj deep_scan_directories albo inną frazę.", phrase)
 		}
-		return fmt.Sprintf("Dopasowania LIKE (katalogi+pliki, home-first):\n%s\n\n[Masz ścieżki — NIE pytaj operatora o skan. list_directory/read_file na znalezionych path.]", strings.Join(results, "\n"))
+		return fmt.Sprintf("Dopasowania LIKE (katalogi+pliki, home-first):\n%s\n\n[STOP SKAN: NIE wywołuj deep_scan_directories dla tej samej frazy. Weź ścieżkę katalogu projektu (nie binarki), list_directory, potem read_file README.md i CANON.md — ABSOLUTNE path. Odpowiedz po POLSKU.]", strings.Join(results, "\n"))
 
 	case "deep_scan_directories":
 		phrase := strings.TrimSpace(args["search_phrase"])
@@ -414,7 +418,7 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage, confir
 		if len(results) == 0 {
 			return fmt.Sprintf("Głęboki skan LIKE nie zwrócił wyników dla: '%s'", phrase)
 		}
-		return fmt.Sprintf("Głęboki skan LIKE (katalogi+pliki):\n%s\n\n[Masz ścieżki — NIE pytaj operatora. Kontynuuj list_directory/read_file.]", strings.Join(results, "\n"))
+		return fmt.Sprintf("Głęboki skan LIKE (katalogi+pliki):\n%s\n\n[STOP SKAN: dość szukania. list_directory + read_file README.md (pełna ścieżka). Po polsku.]", strings.Join(results, "\n"))
 
 	case "execute_git_command":
 		fields := strings.Fields(args["subcommand"])

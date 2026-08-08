@@ -14,7 +14,17 @@ import (
 func codeSearch(root, pattern, globFilter string) string {
 	pattern = strings.TrimSpace(pattern)
 	if pattern == "" {
-		return "Błąd: puste pattern."
+		return "Błąd: puste pattern (szukasz TREŚCI w plikach, np. 'func RunSession' — nie '*.go')."
+	}
+	if looksLikeGlobPattern(pattern) {
+		return fmt.Sprintf(
+			"Błąd: %q to wzorzec NAZW plików, nie treść. Użyj glob_files z pattern=%q (albo list_directory). code_search służy do szukania w kodzie (np. 'AgentBrain', 'RequiresConfirmation').",
+			pattern, pattern)
+	}
+	// Model czasem wkleja fragment poprzedniego wyniku toola jako pattern — odrzuć.
+	if strings.Contains(pattern, "brak rg") || strings.Contains(pattern, "fallback grep") ||
+		strings.Contains(pattern, "code_search:") {
+		return "Błąd: pattern wygląda na komunikat błędu z poprzedniego toola, nie na zapytanie. Podaj konkretny fragment kodu/nazwę symbolu."
 	}
 	if root == "" {
 		root = "."
@@ -22,7 +32,7 @@ func codeSearch(root, pattern, globFilter string) string {
 	if _, err := exec.LookPath("rg"); err == nil {
 		return codeSearchRg(root, pattern, globFilter)
 	}
-	return "[code_search: brak rg w PATH — fallback grep_content]\n" + grepContent(root, pattern, globFilter)
+	return grepContent(root, pattern, globFilter)
 }
 
 func codeSearchRg(root, pattern, globFilter string) string {
