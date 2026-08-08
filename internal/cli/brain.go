@@ -31,9 +31,75 @@ var ollamaHTTPClient = &http.Client{
 type ModeType string
 
 const (
-	ModeManual ModeType = "MANUAL"
-	ModeAuto   ModeType = "AUTO"
+	ModeManual  ModeType = "MANUAL"  // każde narzędzie za potwierdzeniem
+	ModeAuto    ModeType = "AUTO"    // Guard: git mutacje + zapis poza WorkRoot
+	ModeTrusted ModeType = "TRUSTED" // jak AUTO, ale zapis poza WorkRoot bez pytania; git nadal pyta
+	ModeFull    ModeType = "FULL"    // zero pytań (także git) — świadomie
 )
+
+// ParseMode — normalizuje string z /mode lub config agent.start_mode.
+// Nieznane wartości → ModeManual + ok=false.
+func ParseMode(s string) (ModeType, bool) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "manual", "man":
+		return ModeManual, true
+	case "auto":
+		return ModeAuto, true
+	case "trusted", "trust":
+		return ModeTrusted, true
+	case "full":
+		return ModeFull, true
+	default:
+		return ModeManual, false
+	}
+}
+
+// IsAutonomous — tryby bez pytania o zwykłe narzędzia (AUTO/TRUSTED/FULL).
+func (m ModeType) IsAutonomous() bool {
+	return m == ModeAuto || m == ModeTrusted || m == ModeFull
+}
+
+// NextMode — cykl Ctrl+T: manual → auto → trusted → full → manual.
+func (m ModeType) NextMode() ModeType {
+	switch m {
+	case ModeManual:
+		return ModeAuto
+	case ModeAuto:
+		return ModeTrusted
+	case ModeTrusted:
+		return ModeFull
+	default:
+		return ModeManual
+	}
+}
+
+// Label — krótka etykieta do promptu/bannera.
+func (m ModeType) Label() string {
+	switch m {
+	case ModeAuto:
+		return "AUTO"
+	case ModeTrusted:
+		return "TRUSTED"
+	case ModeFull:
+		return "FULL"
+	default:
+		return "MANUAL"
+	}
+}
+
+// Describe — jednozdaniowy opis poziomu autonomii.
+func (m ModeType) Describe() string {
+	switch m {
+	case ModeAuto:
+		return "autonomia dyskowa; git mutacje + zapis poza sandboxem wymagają potwierdzenia"
+	case ModeTrusted:
+		return "zapis wszędzie OK; git mutacje nadal wymagają potwierdzenia"
+	case ModeFull:
+		return "ZERO pytań — także git (świadomie)"
+	default:
+		return "każde narzędzie wymaga potwierdzenia"
+	}
+}
 
 // --- STRUKTURY SYSTEMOWE ---
 

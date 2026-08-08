@@ -35,28 +35,65 @@ func TestWithinWorkRoot(t *testing.T) {
 	}
 }
 
-func TestRequiresConfirmationGitAndWrite(t *testing.T) {
+func TestRequiresConfirmationByMode(t *testing.T) {
 	dir := t.TempDir()
 	WorkRoot = dir
 
-	must, _ := RequiresConfirmation("execute_git_command", json.RawMessage(`{"subcommand":"status"}`))
-	if must {
-		t.Fatal("git status should not require confirm")
-	}
-	must, _ = RequiresConfirmation("execute_git_command", json.RawMessage(`{"subcommand":"push origin main"}`))
-	if !must {
-		t.Fatal("git push should require confirm")
-	}
-
+	gitPush := json.RawMessage(`{"subcommand":"push origin main"}`)
+	gitStatus := json.RawMessage(`{"subcommand":"status"}`)
 	outPath, _ := json.Marshal(map[string]string{"path": filepath.Join(os.TempDir(), "x.go"), "content": "x"})
-	must, _ = RequiresConfirmation("write_file", outPath)
-	if !must {
-		t.Fatal("write outside WorkRoot should require confirm")
+	inPath, _ := json.Marshal(map[string]string{"path": filepath.Join(dir, "x.go"), "content": "x"})
+	readArgs := json.RawMessage(`{"path":"."}`)
+
+	// MANUAL — wszystko
+	if must, _ := RequiresConfirmation(ModeManual, "list_directory", readArgs); !must {
+		t.Fatal("MANUAL: list should confirm")
 	}
 
-	inPath, _ := json.Marshal(map[string]string{"path": filepath.Join(dir, "x.go"), "content": "x"})
-	must, _ = RequiresConfirmation("write_file", inPath)
-	if must {
-		t.Fatal("write inside WorkRoot should not require confirm")
+	// AUTO — git mut + poza sandbox; nie status, nie zapis wewnątrz
+	if must, _ := RequiresConfirmation(ModeAuto, "execute_git_command", gitStatus); must {
+		t.Fatal("AUTO: git status free")
+	}
+	if must, _ := RequiresConfirmation(ModeAuto, "execute_git_command", gitPush); !must {
+		t.Fatal("AUTO: git push confirms")
+	}
+	if must, _ := RequiresConfirmation(ModeAuto, "write_file", outPath); !must {
+		t.Fatal("AUTO: write outside confirms")
+	}
+	if must, _ := RequiresConfirmation(ModeAuto, "write_file", inPath); must {
+		t.Fatal("AUTO: write inside free")
+	}
+
+	// TRUSTED — tylko git mut; zapis poza sandboxem wolny
+	if must, _ := RequiresConfirmation(ModeTrusted, "write_file", outPath); must {
+		t.Fatal("TRUSTED: write outside free")
+	}
+	if must, _ := RequiresConfirmation(ModeTrusted, "execute_git_command", gitPush); !must {
+		t.Fatal("TRUSTED: git push confirms")
+	}
+
+	// FULL — nigdy
+	if must, _ := RequiresConfirmation(ModeFull, "execute_git_command", gitPush); must {
+		t.Fatal("FULL: no confirm")
+	}
+	if must, _ := RequiresConfirmation(ModeFull, "write_file", outPath); must {
+		t.Fatal("FULL: write free")
+	}
+}
+
+func TestParseModeAndCycle(t *testing.T) {
+	m, ok := ParseMode("trusted")
+	if !ok || m != ModeTrusted {
+		t.Fatalf("parse trusted: %v %v", m, ok)
+	}
+	if _, ok := ParseMode("nope"); ok {
+		t.Fatal("unknown should fail")
+	}
+	if ModeManual.NextMode() != ModeAuto || ModeAuto.NextMode() != ModeTrusted ||
+		ModeTrusted.NextMode() != ModeFull || ModeFull.NextMode() != ModeManual {
+		t.Fatal("bad NextMode cycle")
+	}
+	if !ModeTrusted.IsAutonomous() || ModeManual.IsAutonomous() {
+		t.Fatal("IsAutonomous mismatch")
 	}
 }

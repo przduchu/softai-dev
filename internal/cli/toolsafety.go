@@ -9,13 +9,12 @@ import (
 )
 
 // [#4] Polityka bezpieczeństwa narzędzi:
-//   - WorkRoot: operacje ZAPISU na plikach tylko wewnątrz skonfigurowanego katalogu roboczego
-//     (poza WorkRoot — wyłącznie po jawnym potwierdzeniu operatora),
+//   - WorkRoot: sandbox zapisu; poza nim Guard zależy od poziomu autonomii,
 //   - run_command: wyłącznie allowlista poleceń (bez wolnego shella); find bez -exec/-delete,
-//   - git: read-only wolne; mutacje (commit/push/...) ZAWSZE za potwierdzeniem operatora — także w AUTO.
+//   - git: read-only wolne; mutacje — Guard wg trybu (AUTO/TRUSTED pytają, FULL nie).
 
 // WorkRoot — sandbox zapisu (config: agent.work_root). Odczyt zostaje szeroki (przeglądanie ../trader
-// to core use-case); zapis poza WorkRoot wymaga potwierdzenia operatora.
+// to core use-case); zapis poza WorkRoot zależy od trybu (AUTO pyta, TRUSTED/FULL nie).
 var WorkRoot = DefaultWorkRoot()
 
 // DocumentsRoot — baza do rewrite prefiksu documents/ (config: agent.documents_root).
@@ -49,7 +48,7 @@ var findDangerousFlags = map[string]bool{
 	"-delete": true, "-f": true,
 }
 
-// gitReadOnly — podpolecenia git nie zmieniające stanu repo (wolne w AUTO).
+// gitReadOnly — podpolecenia git nie zmieniające stanu repo (wolne w AUTO/TRUSTED).
 var gitReadOnly = map[string]bool{
 	"status": true, "diff": true, "log": true, "show": true, "branch": true,
 	"remote": true, "blame": true, "shortlog": true, "describe": true,
@@ -81,12 +80,8 @@ func findCommandSafe(fields []string) (bool, string) {
 	return true, ""
 }
 
-// RequiresConfirmation — [#4] czy wywołanie wymaga potwierdzenia operatora NIEZALEŻNIE od trybu AUTO.
-// Mutacje git (wszystko poza read-only) oraz zapisy plików poza WorkRoot nie przechodzą bez człowieka.
-func RequiresConfirmation(name string, argsRaw json.RawMessage) (bool, string) {
-	var args map[string]string
-	_ = json.Unmarshal(argsRaw, &args)
-
+// guardReason — surowy Guard (niezależny od trybu): mutacja git albo zapis poza WorkRoot.
+func guardReason(name string, args map[string]string) (bool, string) {
 	switch name {
 	case "execute_git_command":
 		fields := strings.Fields(args["subcommand"])
@@ -103,4 +98,31 @@ func RequiresConfirmation(name string, argsRaw json.RawMessage) (bool, string) {
 		}
 	}
 	return false, ""
+}
+
+// RequiresConfirmation — czy wywołanie wymaga potwierdzenia przy danym poziomie autonomii.
+//
+//	MANUAL  — każde narzędzie
+//	AUTO    — mutacje git + zapis poza WorkRoot
+//	TRUSTED — tylko mutacje git (zapis poza sandboxem wolny)
+//	FULL    — nigdy
+func RequiresConfirmation(mode ModeType, name string, argsRaw json.RawMessage) (bool, string) {
+	if mode == ModeFull {
+		return false, ""
+	}
+	if mode == ModeManual {
+		return true, "tryb MANUAL — każde narzędzie wymaga potwierdzenia"
+	}
+
+	var args map[string]string
+	_ = json.Unmarshal(argsRaw, &args)
+	must, reason := guardReason(name, args)
+	if !must {
+		return false, ""
+	}
+	// TRUSTED: zapis poza WorkRoot przepuszczamy; git mutacje nadal Guard.
+	if mode == ModeTrusted && (name == "write_file" || name == "edit_file") {
+		return false, ""
+	}
+	return true, reason
 }
