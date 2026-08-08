@@ -29,7 +29,7 @@ internal/mesh/heartbeat.go — obecność w Redis roju (agent:heartbeat:janusz, 
 | Narzędzie | Działanie | Bezpiecznik |
 |---|---|---|
 | `list_directory`, `read_file` | inspekcja plików | read_file z capem 64 KB (#2) |
-| `find_nearby_directory`, `deep_scan_directories` | fuzzy-szukanie katalogów | — |
+| `find_nearby_directory`, `deep_scan_directories` | LIKE (literówki) katalogi+pliki; HOME→Documents→pr→CWD | limit czasu/głębokości (szybki / deep) |
 | `grep_content`, `glob_files` | wyszukiwanie w treści / po nazwach | glob z capem ścieżek |
 | `write_file`, `edit_file` | zapis / punktowa edycja (unikalny old→new) | sandbox `agent.work_root`; poza nim — potwierdzenie operatora |
 | `run_command` | build/testy/inspekcja | allowlista (go, ls, cat, grep, find, head, tail, wc, make); find bez `-exec`/`-delete`; timeout 120 s |

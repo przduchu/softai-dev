@@ -46,11 +46,11 @@ var AgentTools = []Tool{
 		Type: "function",
 		Function: FunctionDesc{
 			Name:        "find_nearby_directory",
-			Description: "BŁYSKAWICZNE wyszukiwanie rozmyte. Skanuje tylko główne foldery poziom wyżej, bez wchodzenia w głąb.",
+			Description: "Szybkie wyszukiwanie LIKE (literówki OK) po nazwach katalogów i plików. Kolejność: ~/Documents/pr → ~/Documents → $HOME → CWD. Płytki skan z limitem czasu.",
 			Parameters: Parameters{
 				Type: "object",
 				Properties: map[string]Property{
-					"search_phrase": {Type: "string", Description: "Nazwa szukanego katalogu (np. 'trader')."},
+					"search_phrase": {Type: "string", Description: "Fragment / podobna nazwa (np. 'trader', 'softa-dev' przy literówce)."},
 				},
 				Required: []string{"search_phrase"},
 			},
@@ -60,11 +60,11 @@ var AgentTools = []Tool{
 		Type: "function",
 		Function: FunctionDesc{
 			Name:        "deep_scan_directories",
-			Description: "GŁĘBOKI skan dysku. Wywoływany tylko przy jawnej prośbie o przeszukanie całego drzewa projektów.",
+			Description: "Głębszy skan LIKE (katalogi+pliki) w HOME→Documents→pr→CWD. Używaj gdy szybkie szukanie nic nie znalazło.",
 			Parameters: Parameters{
 				Type: "object",
 				Properties: map[string]Property{
-					"search_phrase": {Type: "string", Description: "Szukana fraza w nazwach podkatalogów."},
+					"search_phrase": {Type: "string", Description: "Fragment / podobna nazwa katalogu lub pliku."},
 				},
 				Required: []string{"search_phrase"},
 			},
@@ -281,17 +281,17 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage, confir
 		phrase := args["search_phrase"]
 		results := fuzzyFindDirectories(brain, phrase, false)
 		if len(results) == 0 {
-			return fmt.Sprintf("Nie znaleziono w okolicy pasujących lokalizacji dla: '%s'", phrase)
+			return fmt.Sprintf("Nie znaleziono (szybki skan HOME→Documents→pr→CWD) dla: '%s'. Spróbuj deep_scan_directories albo inną frazę.", phrase)
 		}
-		return fmt.Sprintf("Znalazłem dopasowania:\n%s", strings.Join(results, "\n"))
+		return fmt.Sprintf("Dopasowania LIKE (katalogi+pliki, home-first):\n%s", strings.Join(results, "\n"))
 
 	case "deep_scan_directories":
 		phrase := args["search_phrase"]
 		results := fuzzyFindDirectories(brain, phrase, true)
 		if len(results) == 0 {
-			return fmt.Sprintf("Głęboki skan nie zwrócił wyników dla: '%s'", phrase)
+			return fmt.Sprintf("Głęboki skan LIKE nie zwrócił wyników dla: '%s'", phrase)
 		}
-		return fmt.Sprintf("Głęboki skan zakończony sukcesem. Wyniki:\n%s", strings.Join(results, "\n"))
+		return fmt.Sprintf("Głęboki skan LIKE (katalogi+pliki):\n%s", strings.Join(results, "\n"))
 
 	case "execute_git_command":
 		fields := strings.Fields(args["subcommand"])
