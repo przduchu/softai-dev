@@ -58,7 +58,7 @@ Komendy CLI (2C): `/help` `/model list|set` `/think on|off` `/compact` `/session
 
 Start: `agent.start_mode=auto` (lub trusted/full) w `config.properties`. W sesji: `/mode ?` albo
 Ctrl+T (cykl poziomów; przy `ui.simple_input=1` tylko `/mode …`). Wyniki narzędzi wchodzą rolą
-`tool` (nie `user`) — treść plików to dane, nie polecenia (#1). Limit 40 rund narzędziowych na
+`tool` (nie `user`) — treść plików to dane, nie polecenia (#1). Limit 100 rund narzędziowych na
 zapytanie + budżet kontekstu (#2). Błędy Ollamy (HTTP/JSON) są pokazywane wprost (#3).
 
 ## Konfiguracja

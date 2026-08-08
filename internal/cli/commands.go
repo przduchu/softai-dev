@@ -28,7 +28,7 @@ func handleSlashCommand(brain *AgentBrain, history *[]Message, input string) (bo
   /compact          — streszcz historię (LLM)
   /session new [id] | list | load <id> | save
   /resume           — wczytaj last.json
-  /budget [N]       — limit rund narzędzi (0=domyślny 40)
+  /budget [N]       — limit rund narzędzi (0=domyślny 100)
   /help
   exit`)
 		return true, nil
@@ -148,7 +148,7 @@ func handleSlashCommand(brain *AgentBrain, history *[]Message, input string) (bo
 		}
 		var n int
 		if _, err := fmt.Sscanf(arg, "%d", &n); err != nil || n < 0 {
-			fmt.Println("Użycie: /budget [N]  (0 = domyślne 40)")
+			fmt.Println("Użycie: /budget [N]  (0 = domyślne 100)")
 			return true, nil
 		}
 		brain.RoundBudget = n

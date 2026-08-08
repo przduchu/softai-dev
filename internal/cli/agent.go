@@ -58,7 +58,7 @@ func isStallReply(content string) bool {
 }
 
 const (
-	maxToolRounds      = 40 // domyślny budżet rund tool/query (analizy + pamięć); /budget lub agent.round_budget
+	maxToolRounds      = 100 // domyślny budżet rund tool/query (analizy + pamięć); /budget lub agent.round_budget
 	historyCharBudget  = 100000 // [#34] 60k wycinał polecenie operatora po 1 dużym read_file; qwen ma 32k tokenów
 )
 
