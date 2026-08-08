@@ -44,6 +44,9 @@ func main() {
 	// [#4] Sandbox zapisu: write_file/edit_file tylko wewnątrz tego katalogu (config: agent.work_root).
 	cli.WorkRoot = p.GetString("agent.work_root", cli.DefaultWorkRoot())
 	cli.DocumentsRoot = p.GetString("agent.documents_root", cli.DefaultDocumentsRoot())
+	if block := cli.WorkRootPromptBlock(); block != "" {
+		systemPromptText += block
+	}
 
 	// [#33/#28] Tryb prostego wejścia: zero przerysowań readline (dublowanie promptu przy wklejaniu).
 	cli.SimpleInput = p.GetString("ui.simple_input", "0") == "1"

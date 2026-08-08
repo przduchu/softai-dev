@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bufio"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -418,19 +417,7 @@ func RunSession(brain *AgentBrain, history []Message) error {
 			for _, tool := range callsToExecute {
 				// Aliasy argumentów (model 7B/14B: dir/query zamiast search_phrase, file zamiast path…).
 				tool.Function.Arguments = normalizeToolArgsJSON(tool.Function.Name, tool.Function.Arguments)
-				var args map[string]string
-				_ = json.Unmarshal(tool.Function.Arguments, &args)
-				if path, ok := args["path"]; ok {
-					if strings.HasPrefix(path, "documents/") || strings.HasPrefix(path, "./documents/") {
-						// Prefiks documents/ → agent.documents_root (domyślnie $HOME/Documents).
-						rest := strings.TrimPrefix(path, "./")
-						rest = strings.TrimPrefix(rest, "documents/")
-						fixedPath := filepath.Join(DocumentsRoot, rest)
-						args["path"] = fixedPath
-						newArgsBytes, _ := json.Marshal(args)
-						tool.Function.Arguments = json.RawMessage(newArgsBytes)
-					}
-				}
+				tool.Function.Arguments = fixToolPathArgs(tool.Function.Name, tool.Function.Arguments)
 
 				if skip, msg, newLog := shouldSkipRepeatedTool(tool.Function.Name, tool.Function.Arguments, toolLog); skip {
 					skippedTools++
