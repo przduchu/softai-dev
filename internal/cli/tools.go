@@ -46,11 +46,12 @@ var AgentTools = []Tool{
 		Type: "function",
 		Function: FunctionDesc{
 			Name:        "find_nearby_directory",
-			Description: "Szybkie wyszukiwanie LIKE (literówki OK) po nazwach katalogów i plików. Kolejność: ~/Documents/pr → ~/Documents → $HOME → CWD. Płytki skan z limitem czasu.",
+			Description: "Szybkie LIKE (literówki OK). Bez root: work_root→documents→HOME→CWD. Parametr root (C:\\…, //share) TYLKO gdy operator podał tę ścieżkę w poleceniu — nie zgaduj dysków/share.",
 			Parameters: Parameters{
 				Type: "object",
 				Properties: map[string]Property{
 					"search_phrase": {Type: "string", Description: "Fragment / podobna nazwa (np. 'trader', 'softa-dev' przy literówce)."},
+					"root":          {Type: "string", Description: "Korzeń skanu poza HOME — wyłącznie ze ścieżki z polecenia operatora (C:\\\\…, //share)."},
 				},
 				Required: []string{"search_phrase"},
 			},
@@ -60,11 +61,12 @@ var AgentTools = []Tool{
 		Type: "function",
 		Function: FunctionDesc{
 			Name:        "deep_scan_directories",
-			Description: "Głębszy skan LIKE (katalogi+pliki) w HOME→Documents→pr→CWD. Używaj gdy szybkie szukanie nic nie znalazło.",
+			Description: "Głębszy skan LIKE. Bez root: domyślne korzenie. Z root: tylko gdy operator wskazał abs/UNC. Gdy find_nearby nic nie dał.",
 			Parameters: Parameters{
 				Type: "object",
 				Properties: map[string]Property{
 					"search_phrase": {Type: "string", Description: "Fragment / podobna nazwa katalogu lub pliku."},
+					"root":          {Type: "string", Description: "Korzeń poza HOME — tylko ze ścieżki z polecenia operatora."},
 				},
 				Required: []string{"search_phrase"},
 			},
@@ -245,7 +247,7 @@ var AgentTools = []Tool{
 		Type: "function",
 		Function: FunctionDesc{
 			Name:        "run_command",
-			Description: "Uruchamia polecenie z ALLOWLISTY (go, ls|dir, cat|type, grep/find/findstr, head, tail, wc, make, where|which) — bez shella. Git/GitHub: execute_git_command / github_*. find bez -exec/-delete.",
+			Description: "Uruchamia polecenie z ALLOWLISTY (go, staticcheck, golangci-lint, ls|dir, cat|type, grep/find/findstr, head, tail, wc, make, where|which) — bez shella. Git/GitHub: execute_git_command / github_*. find bez -exec/-delete.",
 			Parameters: Parameters{
 				Type: "object",
 				Properties: map[string]Property{
@@ -302,7 +304,24 @@ func normalizeToolArgs(name string, args map[string]string) map[string]string {
 	}
 	switch name {
 	case "find_nearby_directory", "deep_scan_directories":
-		aliasFill("search_phrase", "dir", "directory", "folder", "query", "phrase", "q", "name", "path", "target")
+		// abs/UNC w dir/path → root (nie mylić z search_phrase)
+		if strings.TrimSpace(args["root"]) == "" {
+			for _, a := range []string{"under", "base", "dir", "directory", "path", "folder"} {
+				if v := strings.TrimSpace(args[a]); v != "" && isOperatorAbsPath(v) {
+					args["root"] = v
+					break
+				}
+			}
+		}
+		aliasFill("search_phrase", "query", "phrase", "q", "name", "target")
+		if strings.TrimSpace(args["search_phrase"]) == "" {
+			for _, a := range []string{"dir", "directory", "folder", "path", "name"} {
+				if v := strings.TrimSpace(args[a]); v != "" && !isOperatorAbsPath(v) {
+					args["search_phrase"] = v
+					break
+				}
+			}
+		}
 	case "list_directory", "read_file", "write_file", "edit_file", "grep_content", "glob_files":
 		aliasFill("path", "dir", "directory", "folder", "file", "filepath", "filename")
 	case "run_command":
@@ -416,25 +435,43 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage, confir
 
 	case "find_nearby_directory":
 		phrase := strings.TrimSpace(args["search_phrase"])
+		root := strings.TrimSpace(args["root"])
 		if phrase == "" {
-			return "Błąd: brak search_phrase. Użyj arguments {\"search_phrase\":\"softai-dev\"} (aliasy: dir/query/phrase)."
+			return "Błąd: brak search_phrase. Przykład: {\"search_phrase\":\"bosa\",\"root\":\"C:\\\\bosaNol\"} albo bez root (domyślne korzenie)."
 		}
-		results := fuzzyFindDirectories(brain, phrase, false)
+		if root != "" && !operatorAuthorizedScanRoot(root, LastOperatorPrompt) {
+			return fmt.Sprintf("Odmowa: root=%q poza HOME/work_root — skan tylko na polecenie operatora (musi wskazać tę ścieżkę/share w wiadomości). Bez root = domyślny skan lokalny.", root)
+		}
+		results := fuzzyFindDirectories(brain, phrase, false, root)
+		if len(results) == 1 && strings.HasPrefix(results[0], "Błąd root:") {
+			return results[0]
+		}
 		if len(results) == 0 {
-			return fmt.Sprintf("Nie znaleziono (szybki skan HOME→Documents→pr→CWD) dla: '%s'. Spróbuj deep_scan_directories albo inną frazę.", phrase)
+			scope := "work_root→documents→HOME→CWD"
+			if root != "" {
+				scope = "root=" + root
+			}
+			return fmt.Sprintf("Nie znaleziono (szybki skan %s) dla: '%s'. Spróbuj deep_scan_directories (ten sam root) albo inną frazę.", scope, phrase)
 		}
-		return fmt.Sprintf("Dopasowania LIKE (katalogi+pliki, home-first):\n%s\n\n[STOP SKAN: NIE wywołuj deep_scan_directories dla tej samej frazy. Weź ścieżkę katalogu projektu (nie binarki), list_directory, potem read_file README.md i CANON.md — ABSOLUTNE path. Odpowiedz po POLSKU.]", strings.Join(results, "\n"))
+		return fmt.Sprintf("Dopasowania LIKE (katalogi+pliki):\n%s\n\n[STOP SKAN: NIE wywołuj deep_scan dla tej samej frazy+root. list_directory na trafieniu, potem read_file. Po polsku.]", strings.Join(results, "\n"))
 
 	case "deep_scan_directories":
 		phrase := strings.TrimSpace(args["search_phrase"])
+		root := strings.TrimSpace(args["root"])
 		if phrase == "" {
-			return "Błąd: brak search_phrase. Użyj arguments {\"search_phrase\":\"…\"} (aliasy: dir/query/phrase)."
+			return "Błąd: brak search_phrase. Przykład: {\"search_phrase\":\"…\",\"root\":\"//serwer/share\"}."
 		}
-		results := fuzzyFindDirectories(brain, phrase, true)
+		if root != "" && !operatorAuthorizedScanRoot(root, LastOperatorPrompt) {
+			return fmt.Sprintf("Odmowa: root=%q poza HOME/work_root — deep_scan z root tylko gdy operator podał tę ścieżkę/share.", root)
+		}
+		results := fuzzyFindDirectories(brain, phrase, true, root)
+		if len(results) == 1 && strings.HasPrefix(results[0], "Błąd root:") {
+			return results[0]
+		}
 		if len(results) == 0 {
-			return fmt.Sprintf("Głęboki skan LIKE nie zwrócił wyników dla: '%s'", phrase)
+			return fmt.Sprintf("Głęboki skan LIKE nie zwrócił wyników dla: '%s' (root=%q)", phrase, root)
 		}
-		return fmt.Sprintf("Głęboki skan LIKE (katalogi+pliki):\n%s\n\n[STOP SKAN: dość szukania. list_directory + read_file README.md (pełna ścieżka). Po polsku.]", strings.Join(results, "\n"))
+		return fmt.Sprintf("Głęboki skan LIKE (katalogi+pliki):\n%s\n\n[STOP SKAN: dość szukania. list_directory + read_file (pełna ścieżka). Po polsku.]", strings.Join(results, "\n"))
 
 	case "execute_git_command":
 		fields := strings.Fields(args["subcommand"])
@@ -526,7 +563,7 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage, confir
 			return "Błąd: puste polecenie."
 		}
 		if !runCommandAllowlist[fields[0]] {
-			return fmt.Sprintf("Odmowa: '%s' spoza allowlisty (go, ls|dir, cat|type, grep/find/findstr, head, tail, wc, make, where|which). Git→execute_git_command, GitHub→github_issues/github_write.", fields[0])
+			return fmt.Sprintf("Odmowa: '%s' spoza allowlisty (go, staticcheck, golangci-lint, ls|dir, cat|type, grep/find/findstr, head, tail, wc, make, where|which). Git→execute_git_command, GitHub→github_issues/github_write.", fields[0])
 		}
 		if fields[0] == "find" {
 			if ok, bad := findCommandSafe(fields); !ok {

@@ -7,6 +7,14 @@ import (
 	"testing"
 )
 
+func TestRunCommandAllowlistStaticcheck(t *testing.T) {
+	for _, cmd := range []string{"go", "staticcheck", "golangci-lint"} {
+		if !runCommandAllowlist[cmd] {
+			t.Fatalf("expected %q on run_command allowlist", cmd)
+		}
+	}
+}
+
 func TestFindCommandSafe(t *testing.T) {
 	ok, _ := findCommandSafe([]string{"find", ".", "-name", "*.go"})
 	if !ok {
@@ -23,6 +31,7 @@ func TestFindCommandSafe(t *testing.T) {
 }
 
 func TestWithinWorkRoot(t *testing.T) {
+	zachowajKorzenie(t)
 	dir := t.TempDir()
 	WorkRoot = dir
 	inside := filepath.Join(dir, "a", "b.go")
@@ -36,6 +45,7 @@ func TestWithinWorkRoot(t *testing.T) {
 }
 
 func TestRequiresConfirmationByMode(t *testing.T) {
+	zachowajKorzenie(t)
 	dir := t.TempDir()
 	WorkRoot = dir
 

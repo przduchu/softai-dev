@@ -69,9 +69,9 @@ var ExtraTools = []Tool{
 			Parameters: Parameters{
 				Type: "object",
 				Properties: map[string]Property{
-					"server":          {Type: "string", Description: "Nazwa z mcp.servers lub 'list'."},
-					"tool":            {Type: "string", Description: "Nazwa toola MCP lub 'list'."},
-					"arguments_json":  {Type: "string", Description: "JSON obiektu argumentów."},
+					"server":         {Type: "string", Description: "Nazwa z mcp.servers lub 'list'."},
+					"tool":           {Type: "string", Description: "Nazwa toola MCP lub 'list'."},
+					"arguments_json": {Type: "string", Description: "JSON obiektu argumentów."},
 				},
 				Required: []string{"server"},
 			},
