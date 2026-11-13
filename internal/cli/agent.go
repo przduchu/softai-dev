@@ -57,8 +57,8 @@ func isStallReply(content string) bool {
 }
 
 const (
-	maxToolRounds      = 100 // domyślny budżet rund tool/query (analizy + pamięć); /budget lub agent.round_budget
-	historyCharBudget  = 100000 // [#34] 60k wycinał polecenie operatora po 1 dużym read_file; qwen ma 32k tokenów
+	maxToolRounds     = 100    // domyślny budżet rund tool/query (analizy + pamięć); /budget lub agent.round_budget
+	historyCharBudget = 100000 // [#34] 60k wycinał polecenie operatora po 1 dużym read_file; qwen ma 32k tokenów
 )
 
 // trimHistory przycina najstarsze wymiany (zachowując wiadomość system na pozycji 0), aż suma
@@ -299,7 +299,7 @@ func RunSession(brain *AgentBrain, history []Message) error {
 		LastOperatorPrompt = userInputTrimmed
 
 		// [#2] Pętla rund narzędziowych z twardym limitem (zapętlony model nie kręci się w nieskończoność).
-		stallNudges := 0 // [#36] licznik dopaleń anti-stall per zapytanie
+		stallNudges := 0      // [#36] licznik dopaleń anti-stall per zapytanie
 		toolLog := []string{} // anti-loop: sygnatury tooli w całej turze operatora
 		allSkipStreak := 0    // rundy, w których WSZYSTKIE tool call zostały pominięte
 		roundLimit := maxToolRounds

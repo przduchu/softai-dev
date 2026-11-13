@@ -14,10 +14,42 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.24.x"
-      - name: Test
-        run: go test ./...
+      # ⭐ [#1978-rodzina] DYNAMICZNA: `-race`. Bez tego wyscigi w kodzie, ktory ma gorutyny
+      # (mesh/Redis, listener czatu, TUI) sa NIEWIDZIALNE dla zwyklego `go test` — test przechodzi,
+      # a blad objawia sie u operatora raz na kilkadziesiat uruchomien. Zmierzone przed wpieciem
+      # (13.11.2026, macOS/go1.26): `go test -race ./...` ZIELONE — czyli bramka wchodzi na
+      # czystym drzewie i kazda przyszla czerwien jest NOWYM wyscigiem, nie dlugiem.
+      - name: Test (z detektorem wyscigow)
+        run: go test -race ./...
       - name: Vet
         run: go vet ./...
+      # ⭐ STATYCZNA: staticcheck, klasa `SA*` = BLEDY (nie styl).
+      #
+      # ⛔ WZORZEC MUSI MIEC GWIAZDKE. `-checks=SA` nie znaczy "klasa SA" — nie pasuje do NICZEGO
+      # i daje exit 0 przy istniejacych trafieniach. Wpadlem w to przy pomiarze: `-checks=SA`
+      # zwrocilo zero, a `-checks='SA*'` to samo drzewo pokazalo `SA4006` w `cmd/softai-cli/main.go`.
+      # To jest ten sam rodzaj cichego klamstwa, ktore ta bramka ma lapac, tylko w konfiguracji
+      # narzedzia. Jesli kiedys zawezacie zakres — sprawdzcie kontrola, ze cokolwiek jeszcze widzi.
+      #
+      # Zmierzone 13.11.2026: `all` = 7 trafien (w tym styl ST1005 i U1000 nieuzywana zmienna),
+      # `SA*` = 1 (SA4006: wartosc `err` nigdy nie czytana — naprawione w tym samym PR).
+      # Dlatego bramka stoi na `SA*`: zielona od pierwszego dnia, a nie lista do posprzatania.
+      - name: Staticcheck (SA* — bledy)
+        run: go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 -checks='SA*' ./...
+      # ⭐ STATYCZNA: formatowanie. `gofmt -l` wypisuje pliki NIEZGODNE z formatem i NIC nie zmienia.
+      # Zmierzone przed wpieciem: 6 plikow bylo niesformatowanych (~60 linii czystych wciec,
+      # `agent.go`, `extratools.go`, `registry.go`, `webfetch.go`, `websearch.go`, `tui/history.go`)
+      # — sformatowane w tym samym PR, zeby bramka wchodzila na zero, a nie na dlug.
+      - name: Gofmt (zero niesformatowanych)
+        run: |
+          set -euo pipefail
+          PLIKI="$(gofmt -l ./cmd ./internal)"
+          if [ -n "$PLIKI" ]; then
+            echo "::error title=Niesformatowany kod::$PLIKI"
+            gofmt -d ./cmd ./internal
+            exit 1
+          fi
+          echo "gofmt: wszystko sformatowane"
 
   build-matrix:
     runs-on: ubuntu-latest
