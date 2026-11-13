@@ -1,10 +1,15 @@
 name: ci
 
+# [decyzja operatora 13.11.2026] Gałąź PRODUKCYJNA i domyślna to `master`; `develop` jest
+# integracyjna, `main` zostaje jako robocza. Wyzwalacze muszą wymieniać `master` JAWNIE —
+# filtr `branches:` przy `pull_request` porównuje gałąź BAZOWĄ, więc bez tego wpisu PR do
+# `master` nie odpalałby ani baterii, ani race detectora, ani staticchecka. Czyli bramki
+# istniałyby w repo i milczały dokładnie tam, gdzie są najbardziej potrzebne.
 on:
   push:
-    branches: [main, develop]
+    branches: [master, main, develop]
   pull_request:
-    branches: [main, develop]
+    branches: [master, main, develop]
 
 jobs:
   test:
