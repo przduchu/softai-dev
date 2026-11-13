@@ -17,13 +17,13 @@ const (
 )
 
 type ToolMeta struct {
-	Name string
-	Risk ToolRisk
+	Name  string
+	Risk  ToolRisk
 	Extra string // grupa: "" = core, "search"|"browser"|"mcp"
 }
 
 var (
-	regMu   sync.RWMutex
+	regMu    sync.RWMutex
 	toolMeta = map[string]ToolMeta{}
 	// EnabledExtras — z config agent.tools_extra (po InitToolRegistry).
 	EnabledExtras = map[string]bool{}
@@ -128,7 +128,7 @@ func RegistryRequiresConfirm(name string) (bool, string) {
 			// Lokalna wiedza ~/.softai/threads/<id>/memory — w AUTO/TRUSTED bez Guard.
 			return false, ""
 		}
-		return true, "narzędzie klasy mutate ("+name+")"
+		return true, "narzędzie klasy mutate (" + name + ")"
 	}
 	return false, ""
 }
