@@ -91,6 +91,7 @@ func TestAntiLoopSaveMemoryGlobalCap(t *testing.T) {
 }
 
 func TestRewriteProjectRelativeFile(t *testing.T) {
+	zachowajKorzenie(t)
 	WorkRoot = "/Users/x/Documents/pr/softai-dev"
 	DocumentsRoot = "/Users/x/Documents"
 	got, ok := rewriteLocalPath("softai-dev/README.md")

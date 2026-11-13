@@ -31,6 +31,7 @@ func TestFindCommandSafe(t *testing.T) {
 }
 
 func TestWithinWorkRoot(t *testing.T) {
+	zachowajKorzenie(t)
 	dir := t.TempDir()
 	WorkRoot = dir
 	inside := filepath.Join(dir, "a", "b.go")
@@ -44,6 +45,7 @@ func TestWithinWorkRoot(t *testing.T) {
 }
 
 func TestRequiresConfirmationByMode(t *testing.T) {
+	zachowajKorzenie(t)
 	dir := t.TempDir()
 	WorkRoot = dir
 

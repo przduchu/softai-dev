@@ -7,6 +7,7 @@ import (
 )
 
 func TestOperatorAuthorizedScanRoot(t *testing.T) {
+	zachowajKorzenie(t)
 	home, err := os.UserHomeDir()
 	if err != nil {
 		t.Fatal(err)

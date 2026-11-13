@@ -8,6 +8,7 @@ import (
 )
 
 func TestRewriteForeignHomeAndWorkRootBase(t *testing.T) {
+	zachowajKorzenie(t)
 	dir := t.TempDir()
 	proj := filepath.Join(dir, "my-project")
 	if err := os.MkdirAll(proj, 0o755); err != nil {
@@ -44,6 +45,7 @@ func TestRewriteForeignHomeAndWorkRootBase(t *testing.T) {
 }
 
 func TestWorkRootPromptMentionsFindNearby(t *testing.T) {
+	zachowajKorzenie(t)
 	WorkRoot = "/tmp/proj"
 	DocumentsRoot = "/tmp/docs"
 	s := WorkRootPromptBlock()
@@ -55,6 +57,7 @@ func TestWorkRootPromptMentionsFindNearby(t *testing.T) {
 }
 
 func TestOperatorAbsPathsUntouched(t *testing.T) {
+	zachowajKorzenie(t)
 	WorkRoot = "/tmp/proj-work"
 	DocumentsRoot = "/tmp/docs"
 	for _, p := range []string{
