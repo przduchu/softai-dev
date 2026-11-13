@@ -40,8 +40,10 @@ func DefaultDocumentsRoot() string {
 var runCommandAllowlist = map[string]bool{
 	// uniksowe + Windows odpowiedniki (cross-OS).
 	// git/gh NIE tu — idą przez execute_git_command / github_* (Guard mutacji).
-	"go": true,
-	"ls": true, "dir": true, "cat": true, "type": true,
+	"go":            true,
+	"staticcheck":   true,
+	"golangci-lint": true,
+	"ls":            true, "dir": true, "cat": true, "type": true,
 	"grep": true, "find": true, "findstr": true,
 	"head": true, "tail": true, "wc": true, "make": true,
 	"where": true, "which": true,

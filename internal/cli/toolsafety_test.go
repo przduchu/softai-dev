@@ -7,6 +7,14 @@ import (
 	"testing"
 )
 
+func TestRunCommandAllowlistStaticcheck(t *testing.T) {
+	for _, cmd := range []string{"go", "staticcheck", "golangci-lint"} {
+		if !runCommandAllowlist[cmd] {
+			t.Fatalf("expected %q on run_command allowlist", cmd)
+		}
+	}
+}
+
 func TestFindCommandSafe(t *testing.T) {
 	ok, _ := findCommandSafe([]string{"find", ".", "-name", "*.go"})
 	if !ok {

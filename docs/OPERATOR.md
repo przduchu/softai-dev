@@ -46,3 +46,24 @@ Ten plik jest doklejany do promptu przy starcie CLI. Trzymaj się go jak regulam
 - `/history` — przewijanie sesji.
 - `/thread new …` — czysty kontekst na nowy temat.
 - `/model 7` (domyślne) / `/model 14` / `/model toggle` — przełączanie 7B ↔ 14B.
+  Przy **analizie / review kodu** preferuj `/model 14` (7B słabo trzyma tool-use).
+
+## Analiza kodu (playbook — zawsze ta kolejność)
+
+Cel: zrozumieć projekt albo znaleźć błędy **z dowodem z tooli**, nie z pamięci wątku.
+
+1. `list_directory` na `work_root` (albo abs path podaną przez operatora) — mapa katalogów.
+2. `read_file` `README.md` (pełna ścieżka pod work_root). Przy pracy nad CLI: też `CANON.md` / ten plik.
+3. Orientacja w kodzie: `glob_files` (`**/*.go`) **albo** `code_search` / `grep_content` po **symbolu / frazie w treści**
+   (np. `AgentBrain`, `executeTool`) — **NIGDY** `code_search` z pattern=`*.go` (to glob nazw, nie treść).
+4. `read_file` 2–4 kluczowych plików z trafień — nie czytaj całego drzewa naraz.
+5. Weryfikacja: `run_command` → `go test ./...` i/lub `go vet ./...`; jeśli w PATH jest `staticcheck` / `golangci-lint` — możesz je odpalić.
+6. Werdykt po polsku: co robi system / gdzie problem / dowód (ścieżka + fragment) / jeden następny krok.
+
+**ZAKAZ przy analizie:**
+- `search_thread_history` zamiast czytania plików projektu.
+- Wymyślanie plików / „Client–Server” / treści README bez udanego `read_file`.
+- Pusty `edit_file` / mutacje zanim operator zaakceptuje listę zmian.
+- Skan `root=C:\…` / `//share` bez ścieżki w poleceniu operatora.
+
+Po udanej analizie (opcjonalnie): `save_memory` z kebab-case, np. `analiza-softai-dev-overview` — krótkie fakty z przeczytanych plików.

@@ -65,7 +65,7 @@ func TestPickFuzzyMatch(t *testing.T) {
 
 func TestCollectFuzzyHitsHomeFirst(t *testing.T) {
 	// realny skan — szukamy siebie w Documents/pr (ten repo)
-	hits := collectFuzzyHits("softai-dev", false)
+	hits := collectFuzzyHits("softai-dev", false, "")
 	if len(hits) == 0 {
 		// środowisko bez Documents/pr — nie failuj hard, tylko skip
 		home, _ := os.UserHomeDir()
@@ -89,6 +89,30 @@ func TestCollectFuzzyHitsHomeFirst(t *testing.T) {
 	// home-first: pierwsze trafienie nie powinno być głęboko poza Documents, jeśli jest lokalnie
 	if hits[0].phase > 2 {
 		t.Fatalf("best hit phase=%d (oczekiwano wczesnej fazy home/docs/pr)", hits[0].phase)
+	}
+}
+
+func TestCollectFuzzyHitsUnderRoot(t *testing.T) {
+	dir := t.TempDir()
+	typoTarget := filepath.Join(dir, "bosaNol-core")
+	if err := os.MkdirAll(typoTarget, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "readme.txt"), []byte("x"), 0o644)
+
+	hits := collectFuzzyHits("bosanol", false, dir)
+	if len(hits) == 0 {
+		t.Fatal("oczekiwano LIKE pod root")
+	}
+	sortHits(hits)
+	if !strings.Contains(strings.ToLower(hits[0].path), "bosanol") {
+		t.Fatalf("best=%q", hits[0].path)
+	}
+
+	bad := collectFuzzyHits("bosanol", false, filepath.Join(dir, "nope"))
+	if len(bad) != 0 {
+		// resolve fail → puste fazy → brak hitów
+		t.Fatalf("niedostępny root powinien dać 0 hitów, got %d", len(bad))
 	}
 }
 

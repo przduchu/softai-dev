@@ -34,7 +34,7 @@ internal/mesh/heartbeat.go — obecność w Redis roju (agent:heartbeat:janusz, 
 | `find_nearby_directory`, `deep_scan_directories` | LIKE (literówki) katalogi+pliki; HOME→Documents→pr→CWD | limit czasu/głębokości (szybki / deep) |
 | `grep_content`, `glob_files` | wyszukiwanie w treści / po nazwach | glob z capem ścieżek |
 | `write_file`, `edit_file` | zapis / punktowa edycja (unikalny old→new) | sandbox `agent.work_root`; poza nim — potwierdzenie operatora |
-| `run_command` | build/testy/inspekcja | allowlista cross-OS (go, ls\|dir, …); bez git/gh; find bez `-exec`/`-delete` |
+| `run_command` | build/testy/inspekcja | allowlista: `go`, `staticcheck`, `golangci-lint`, ls\|dir, …; bez git/gh; find bez `-exec`/`-delete` |
 | `execute_git_command` | git (+opcjonalny `repo` → `git -C`) | read-only wolne; **mutacje: Guard AUTO/TRUSTED** |
 | `github_issues` | odczyt issues/PR/diff/checks/`gh auth status` | wymaga `gh auth login` (Win/Linux/macOS) |
 | `github_write` | `pr_create`, `issue_create`, `comment`, `pr_merge` | **Guard** jak mutacje git |

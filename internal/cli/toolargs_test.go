@@ -21,6 +21,13 @@ func TestNormalizeToolArgsFindDirAlias(t *testing.T) {
 	if args["search_phrase"] != "keep" {
 		t.Fatalf("canonical preserved: %q", args["search_phrase"])
 	}
+	// abs/UNC → root, nie search_phrase
+	args = normalizeToolArgs("find_nearby_directory", map[string]string{
+		"dir": `\\asys-duchu\share`, "query": "bosa",
+	})
+	if args["root"] != `\\asys-duchu\share` || args["search_phrase"] != "bosa" {
+		t.Fatalf("abs root+phrase: %#v", args)
+	}
 }
 
 func TestNormalizeToolArgsJSON(t *testing.T) {
