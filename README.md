@@ -21,6 +21,19 @@ internal/cli/chatlisten.go — nasłuch agent:chat (Redis Streams, opt-in)
 internal/cli/webfetch.go   — web_fetch
 internal/cli/github_cli.go — GitHub przez gh CLI (odczyt + mutacje z Guard)
 internal/cli/preview.go    — podgląd diff przy approve zapisu
+internal/cli/commands.go   — komendy slash (/model /think /compact /session /budget /compose /history)
+internal/cli/registry.go   — rejestr narzędzi z klasą ryzyka (read|network|mutate)
+internal/cli/extratools.go — narzędzia C2/C3/C4 włączane przez agent.tools_extra
+internal/cli/codesearch.go — code_search: rg, inaczej grep_content
+internal/cli/browser.go    — browser_snapshot / browser_open
+internal/cli/mcp.go        — klient MCP stdio (opt-in mcp.servers)
+internal/cli/antiloop.go   — blokada powtórzonych wywołań narzędzi
+internal/cli/model_alias.go — skróty 7B/14B i ~/.softai/active_model
+internal/cli/ollama_errors.go / ollama_warmup.go — błędy HTTP i preload modelu
+internal/cli/pathfix.go    — poprawki ścieżek z halucynacji modelu
+internal/cli/thread_history.go — search_thread_history
+internal/tui/compose.go    — edytor promptu (Bubble Tea)
+internal/tui/history.go    — przeglądarka historii sesji
 internal/github/auth.go    — JWT RS256 GitHub App (ROADMAP: tryb serwerowy webhook)
 internal/mesh/connect.go   — Redis: LAN primary → Tailscale fallback + Ping przy starcie
 internal/mesh/heartbeat.go — obecność w Redis roju (agent:heartbeat:janusz, TTL 30s)
