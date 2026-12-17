@@ -4,6 +4,10 @@ Natywny agent CLI w Go (`softai-cli`) pracujący na **lokalnym** LLM (Ollama, do
 interaktywna pętla agentyczna w stylu claude-code: operator pisze po ludzku, Janusz sam decyduje
 o użyciu narzędzi (odczyt/zapis plików, komendy build, git), z twardymi bezpiecznikami.
 
+## Słowa kluczowe
+
+SoftAI, softai-dev, softai-cli, Janusz, agent-koder, coding agent, local coding agent, lokalny agent, asystent programisty, pair programming, Ollama, qwen, qwen2.5, local LLM, lokalny LLM, self-hosted, offline AI, Go, Golang, CLI, REPL, MCP, Redis, Tailscale, git, GitHub, gh, developer tools, narzędzia deweloperskie, code assistant, agentic, Bubble Tea.
+
 ## Struktura (GoF, #5)
 
 ```
