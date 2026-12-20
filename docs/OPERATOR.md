@@ -73,7 +73,7 @@ Po udanej analizie (opcjonalnie): `save_memory` z kebab-case, np. `analiza-softa
 `neuro-network` zostaje bez domeny: tylko wektory `float`. Adaptery żyją w projektach.
 
 1. Zbuduj silnik: `cmake -S ../neuro-network -B ../neuro-network/build` potem `cmake --build ../neuro-network/build` (ścieżka względem katalogu projektu; użyj abs, gdy work_root to softai-dev).
-2. ESLAR: z `eslar/eslar-neuro` uruchom `PYTHONPATH=. python3 -m unittest tests.test_scorer tests.test_train tests.test_server`, potem `PYTHONPATH=. python3 -m softai_eslar_neuro.train --samples fixtures/recorded_documents.jsonl --out /tmp/eslar.weights`.
-3. SYNODE: z `synode/neuro` uruchom `python3 -m unittest test_train_split`, potem `python3 train_split.py --out /tmp/synode-split.weights`. C++ `neuro_head` czyta ten plik wag.
-4. Werdykt: ABI silnika, plik wag, i wynik testu separacji. Nie twierdź, że model produkcyjny jest skalibrowany — nagrany korpus adapterów to pętla uczenia, nie logi tenanta.
-5. gRPC `eslar-neuro` nasłuchuje i zwraca score z wytrenowanej głowicy. `NeuroHead` w SYNODE czyta wagi; `EarlyExit` zostaje osobną strategią progu.
+2. ESLAR: z `eslar/eslar-neuro` uruchom `PYTHONPATH=. python3 -m unittest tests.test_scorer tests.test_train tests.test_server tests.test_harvest_local`, potem `PYTHONPATH=. python3 -m softai_eslar_neuro.harvest_local --out var/local_node.jsonl --minutes 30` i `PYTHONPATH=. python3 -m softai_eslar_neuro.train --samples var/local_node.jsonl --out /tmp/eslar.weights`.
+3. SYNODE: z `synode/neuro` uruchom `python3 -m unittest test_train_split`, potem `python3 train_split.py --out /tmp/synode-split.weights`. `synode up` czyta wagi z `SYNODE_NEURO_WEIGHTS` albo `.synode/split.weights`.
+4. Werdykt: ABI silnika, plik wag, i wynik testu separacji. Nie twierdź, że model produkcyjny jest skalibrowany — logi lokalnego węzła i nagrany korpus adapterów to pętla uczenia, nie tenant vendora.
+5. gRPC `eslar-neuro` nasłuchuje. `Consensus` bierze score z `EventScorer`. `synode up` zapisuje `exit_policy` i decyzję `NeuroHead` albo progu.
