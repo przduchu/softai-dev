@@ -8,7 +8,7 @@ import (
 )
 
 func TestRunCommandAllowlistStaticcheck(t *testing.T) {
-	for _, cmd := range []string{"go", "staticcheck", "golangci-lint"} {
+	for _, cmd := range []string{"go", "staticcheck", "golangci-lint", "cmake", "ctest", "mvn", "python3"} {
 		if !runCommandAllowlist[cmd] {
 			t.Fatalf("expected %q on run_command allowlist", cmd)
 		}

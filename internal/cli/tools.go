@@ -247,7 +247,7 @@ var AgentTools = []Tool{
 		Type: "function",
 		Function: FunctionDesc{
 			Name:        "run_command",
-			Description: "Uruchamia polecenie z ALLOWLISTY (go, staticcheck, golangci-lint, ls|dir, cat|type, grep/find/findstr, head, tail, wc, make, where|which) — bez shella. Git/GitHub: execute_git_command / github_*. find bez -exec/-delete.",
+			Description: "Uruchamia polecenie z ALLOWLISTY (go, staticcheck, golangci-lint, cmake, ctest, mvn, python3|python, ls|dir, cat|type, grep/find/findstr, head, tail, wc, make, where|which) — bez shella. Git/GitHub: execute_git_command / github_*. find bez -exec/-delete.",
 			Parameters: Parameters{
 				Type: "object",
 				Properties: map[string]Property{
@@ -563,7 +563,7 @@ func executeTool(brain *AgentBrain, name string, argsRaw json.RawMessage, confir
 			return "Błąd: puste polecenie."
 		}
 		if !runCommandAllowlist[fields[0]] {
-			return fmt.Sprintf("Odmowa: '%s' spoza allowlisty (go, staticcheck, golangci-lint, ls|dir, cat|type, grep/find/findstr, head, tail, wc, make, where|which). Git→execute_git_command, GitHub→github_issues/github_write.", fields[0])
+			return fmt.Sprintf("Odmowa: '%s' spoza allowlisty (go, staticcheck, golangci-lint, cmake, ctest, mvn, python3|python, ls|dir, cat|type, grep/find/findstr, head, tail, wc, make, where|which). Git→execute_git_command, GitHub→github_issues/github_write.", fields[0])
 		}
 		if fields[0] == "find" {
 			if ok, bad := findCommandSafe(fields); !ok {

@@ -67,3 +67,13 @@ Cel: zrozumieć projekt albo znaleźć błędy **z dowodem z tooli**, nie z pami
 - Skan `root=C:\…` / `//share` bez ścieżki w poleceniu operatora.
 
 Po udanej analizie (opcjonalnie): `save_memory` z kebab-case, np. `analiza-softai-dev-overview` — krótkie fakty z przeczytanych plików.
+
+## Uczenie neuro dla ESLAR i SYNODE
+
+`neuro-network` zostaje bez domeny: tylko wektory `float`. Adaptery żyją w projektach.
+
+1. Zbuduj silnik: `cmake -S ../neuro-network -B ../neuro-network/build` potem `cmake --build ../neuro-network/build` (ścieżka względem katalogu projektu; użyj abs, gdy work_root to softai-dev).
+2. ESLAR: z `eslar/eslar-neuro` uruchom `python3 -m unittest tests.test_scorer tests.test_train`, potem `python3 -m softai_eslar_neuro.train --samples fixtures/samples.csv --out /tmp/eslar.weights`.
+3. SYNODE: z `synode/neuro` uruchom `python3 -m unittest test_train_split`, potem `python3 train_split.py --out /tmp/synode-split.weights`.
+4. Werdykt: ABI silnika, plik wag, i wynik testu separacji. Nie twierdź, że model produkcyjny jest skalibrowany — fixture to pętla uczenia, nie próg produkcyjny.
+5. gRPC `eslar-neuro` nadal nie nasłuchuje. SYNODE early-exit w C++ zostaje osobną ścieżką; głowica neuro jest adapterem treningowym.
