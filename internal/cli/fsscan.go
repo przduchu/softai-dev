@@ -187,42 +187,82 @@ type scanPhase struct {
 	depth int
 }
 
-func homeFirstRoots(deep bool) []scanPhase {
+// resolveScanRoot — root od operatora (abs/UNC/względny). Bez filepath.Abs na drive/UNC (psuje cross-OS).
+func resolveScanRoot(root string) (string, error) {
+	root = strings.TrimSpace(root)
+	if root == "" {
+		return "", fmt.Errorf("pusty root")
+	}
+	if fixed, ok := rewriteLocalPath(root); ok {
+		root = fixed
+	}
+	if !isOperatorAbsPath(root) {
+		if abs, err := filepath.Abs(root); err == nil {
+			root = abs
+		}
+	}
+	st, err := os.Stat(root)
+	if err != nil {
+		return root, fmt.Errorf("root niedostępny: %w", err)
+	}
+	if !st.IsDir() {
+		return root, fmt.Errorf("root nie jest katalogiem: %s", root)
+	}
+	return root, nil
+}
+
+func homeFirstRoots(deep bool, extraRoot string) []scanPhase {
+	depthHome := 2
+	depthDocs := fastMaxDepth
+	depthWork := fastMaxDepth + 1
+	if deep {
+		depthHome = 3
+		depthDocs = deepMaxDepth
+		depthWork = deepMaxDepth + 1
+	}
+
+	// Gdy operator podał root (C:\…, //share, abs) — skan TYLKO tam (LIKE/literówki w tym drzewie).
+	if strings.TrimSpace(extraRoot) != "" {
+		if r, err := resolveScanRoot(extraRoot); err == nil {
+			return []scanPhase{{r, depthWork + 1}}
+		}
+		return nil
+	}
+
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
 		home = "."
 	}
-	depthHome := 2
-	depthDocs := fastMaxDepth
-	depthPr := fastMaxDepth + 1
-	if deep {
-		depthHome = 3
-		depthDocs = deepMaxDepth
-		depthPr = deepMaxDepth + 1
-	}
 
-	var phases []scanPhase
-	docs := filepath.Join(home, "Documents")
-	pr := filepath.Join(docs, "pr")
-	// kolejność: projekty → Documents → home (płytko) → CWD
-	for _, p := range []scanPhase{
-		{pr, depthPr},
-		{docs, depthDocs},
-		{home, depthHome},
-		{".", depthDocs},
-	} {
-		if abs, e := filepath.Abs(p.root); e == nil {
-			p.root = abs
-		}
-		if st, e := os.Stat(p.root); e == nil && st.IsDir() {
-			phases = append(phases, p)
+	// Kolejność: work_root → rodzic → documents_root → home → CWD.
+	var candidates []scanPhase
+	if WorkRoot != "" {
+		candidates = append(candidates, scanPhase{WorkRoot, depthWork})
+		if parent := filepath.Dir(WorkRoot); parent != "" && parent != WorkRoot {
+			candidates = append(candidates, scanPhase{parent, depthWork})
 		}
 	}
-	// dedup roots
+	if DocumentsRoot != "" {
+		candidates = append(candidates, scanPhase{DocumentsRoot, depthDocs})
+	}
+	candidates = append(candidates,
+		scanPhase{home, depthHome},
+		scanPhase{".", depthDocs},
+	)
+
 	seen := map[string]bool{}
 	var out []scanPhase
-	for _, p := range phases {
+	for _, p := range candidates {
+		if !isOperatorAbsPath(p.root) {
+			if abs, e := filepath.Abs(p.root); e == nil {
+				p.root = abs
+			}
+		}
 		if seen[p.root] {
+			continue
+		}
+		st, e := os.Stat(p.root)
+		if e != nil || !st.IsDir() {
 			continue
 		}
 		seen[p.root] = true
@@ -231,7 +271,7 @@ func homeFirstRoots(deep bool) []scanPhase {
 	return out
 }
 
-func collectFuzzyHits(phrase string, deep bool) []scoredHit {
+func collectFuzzyHits(phrase string, deep bool, extraRoot string) []scoredHit {
 	maxEntries := fastMaxEntries
 	budget := scanBudgetFast
 	if deep {
@@ -248,7 +288,7 @@ func collectFuzzyHits(phrase string, deep bool) []scoredHit {
 		homeGo = filepath.Join(home, "go")
 	}
 
-	phases := homeFirstRoots(deep)
+	phases := homeFirstRoots(deep, extraRoot)
 	for pi, phase := range phases {
 		if time.Now().After(deadline) || entries >= maxEntries {
 			break
@@ -338,17 +378,27 @@ func formatHits(hits []scoredHit) []string {
 	return lines
 }
 
-// fuzzyFindDirectories — zachowana nazwa API; teraz szuka katalogów I plików (home-first, like).
-func fuzzyFindDirectories(brain *AgentBrain, phrase string, deep bool) []string {
+// fuzzyFindDirectories — katalogi+pliki LIKE; root="" → work_root/docs/HOME/CWD; root=abs/UNC → tylko to drzewo.
+func fuzzyFindDirectories(brain *AgentBrain, phrase string, deep bool, root string) []string {
 	_ = brain
 	phrase = strings.TrimSpace(phrase)
+	root = strings.TrimSpace(root)
 	if phrase == "" {
 		return nil
 	}
-	if deep {
-		fmt.Println("⏳ \033[33m[Deep Scan]\033[0m HOME→Documents→pr→CWD (katalogi+pliki, like/typo)…")
+	if root != "" {
+		if _, err := resolveScanRoot(root); err != nil {
+			return []string{fmt.Sprintf("Błąd root: %v", err)}
+		}
+		if deep {
+			fmt.Printf("⏳ \033[33m[Deep Scan]\033[0m root=%s (katalogi+pliki, like/typo)…\n", root)
+		} else {
+			fmt.Printf("⏳ \033[33m[Find]\033[0m root=%s (katalogi+pliki, like/typo)…\n", root)
+		}
+	} else if deep {
+		fmt.Println("⏳ \033[33m[Deep Scan]\033[0m work_root→documents→HOME→CWD (katalogi+pliki, like/typo)…")
 	}
-	hits := collectFuzzyHits(phrase, deep)
+	hits := collectFuzzyHits(phrase, deep, root)
 	lines := formatHits(hits)
 	if len(lines) == 0 {
 		return nil

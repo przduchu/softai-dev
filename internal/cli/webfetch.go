@@ -27,11 +27,11 @@ var (
 
 // blockedHostnames — nazwy bez DNS (albo znane cele metadata), zablokowane z góry.
 var blockedHostnames = map[string]bool{
-	"localhost":                 true,
-	"metadata":                  true,
-	"metadata.google.internal":  true,
-	"metadata.goog":             true,
-	"instance-data":             true,
+	"localhost":                true,
+	"metadata":                 true,
+	"metadata.google.internal": true,
+	"metadata.goog":            true,
+	"instance-data":            true,
 }
 
 // isBlockedIP — loopback, link-local (w tym 169.254.169.254), unspecified.

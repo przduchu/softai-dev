@@ -16,7 +16,12 @@ import (
 func main() {
 	p, err := properties.LoadFile("config.properties", properties.UTF8)
 	if err != nil || p == nil {
-		p, err = properties.LoadFile("../config.properties", properties.UTF8)
+		// Drugie podejscie: uruchomienie z podkatalogu (np. `cmd/softai-cli`). Blad CELOWO odrzucany
+		// przez `_` — realnym straznikiem jest `p == nil` nizej, a brak configu to normalny przypadek
+		// (defaulty siedza w kodzie). Do tej poprawki stalo tu `p, err = ...`, czyli przypisanie do
+		// `err`, ktorego NIKT potem nie czyta (staticcheck SA4006). Od obslugi bledu rozni sie to
+		// tylko tym, ze WYGLADA na obsluge.
+		p, _ = properties.LoadFile("../config.properties", properties.UTF8)
 	}
 	if p == nil {
 		p = properties.NewProperties()

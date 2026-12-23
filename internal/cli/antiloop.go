@@ -32,7 +32,8 @@ func toolSignature(name string, argsRaw json.RawMessage) string {
 	// stabilny klucz — sort niepotrzebny przy małych mapach; kanoniczne pola
 	switch name {
 	case "find_nearby_directory", "deep_scan_directories":
-		return name + "|phrase=" + strings.ToLower(strings.TrimSpace(args["search_phrase"]))
+		return name + "|phrase=" + strings.ToLower(strings.TrimSpace(args["search_phrase"])) +
+			"|root=" + strings.ToLower(strings.TrimSpace(args["root"]))
 	case "glob_files":
 		return name + "|p=" + args["path"] + "|g=" + args["pattern"]
 	case "code_search", "grep_content":
@@ -48,21 +49,24 @@ func toolSignature(name string, argsRaw json.RawMessage) string {
 	}
 }
 
-// shouldSkipRepeatedTool — true = nie wykonuj, zwróć komunikat dla modelu.
+// shouldSkipRepeatedTool — true = nie wykonuj. Log zawiera TYLKO udane wywołania (dopisuje caller).
 func shouldSkipRepeatedTool(name string, argsRaw json.RawMessage, log []string) (skip bool, msg string, newLog []string) {
 	sig := toolSignature(name, argsRaw)
 	args := normalizeToolArgs(name, coerceArgsMap(argsRaw))
+	newLog = log // nie dopisuj przed execute — Błąd nie może blokować retry
 
-	// deep_scan zbędny, gdy find_nearby już szukał tej samej frazy w tej turze
+	// deep_scan zbędny, gdy find_nearby już szukał tej samej frazy(+root) w tej turze
 	if name == "deep_scan_directories" {
 		phrase := strings.ToLower(strings.TrimSpace(args["search_phrase"]))
-		findSig := "find_nearby_directory|phrase=" + phrase
+		root := strings.ToLower(strings.TrimSpace(args["root"]))
+		findSig := "find_nearby_directory|phrase=" + phrase + "|root=" + root
+		deepPrefix := "deep_scan_directories|phrase=" + phrase + "|root=" + root
 		for _, s := range log {
-			if s == findSig || strings.HasPrefix(s, "deep_scan_directories|phrase="+phrase) {
+			if s == findSig || s == deepPrefix || strings.HasPrefix(s, deepPrefix) {
 				msg = fmt.Sprintf(
-					"Odmowa anti-loop: fraza %q już przeszukana (find/deep). NIE skanuj ponownie. "+
-						"Weź ABSOLUTNĄ ścieżkę z wyniku (np. …/softai-dev), zrób list_directory, potem read_file na README.md i CANON.md. Odpowiedz po POLSKU.",
-					args["search_phrase"])
+					"Odmowa anti-loop: fraza %q (root=%q) już przeszukana (find/deep). NIE skanuj ponownie. "+
+						"Weź ABSOLUTNĄ ścieżkę z wyniku, list_directory, potem read_file. Odpowiedz po POLSKU.",
+					args["search_phrase"], args["root"])
 				return true, msg, log
 			}
 		}
@@ -93,14 +97,36 @@ func shouldSkipRepeatedTool(name string, argsRaw json.RawMessage, log []string) 
 					args["name"])
 				return true, msg, log
 			}
+			hint := "list_directory / read_file na INNEJ ścieżce"
+			if WorkRoot != "" {
+				hint = fmt.Sprintf("list_directory path=%q albo read_file path=%q", WorkRoot, filepath.Join(WorkRoot, "README.md"))
+			}
 			msg = fmt.Sprintf(
-				"Odmowa anti-loop: narzędzie %s z tymi argumentami JUŻ było w tej turze. "+
-					"Wykonaj INNY krok (list_directory / read_file README.md) albo podaj podsumowanie po POLSKU. Nie powtarzaj.",
-				name)
+				"Odmowa anti-loop: narzędzie %s z tymi argumentami JUŻ się UDAŁO w tej turze. "+
+					"Nie powtarzaj. Zrób INNY krok (%s) albo podsumuj WYŁĄCZNIE na podstawie wyników tool — bez wymyślania plików.",
+				name, hint)
 			return true, msg, log
 		}
 	}
-	return false, "", append(log, sig)
+	_ = sig
+	return false, "", log
+}
+
+// toolCallSucceeded — wynik do anti-loop; Błąd/Odmowa nie blokują ponownej próby (np. po poprawie path).
+func toolCallSucceeded(result string) bool {
+	r := strings.TrimSpace(result)
+	if r == "" {
+		return false
+	}
+	if strings.HasPrefix(r, "Błąd") || strings.HasPrefix(r, "Odmowa") {
+		return false
+	}
+	return true
+}
+
+// appendToolLog — dopisz sygnaturę po udanym execute.
+func appendToolLog(log []string, name string, argsRaw json.RawMessage) []string {
+	return append(log, toolSignature(name, argsRaw))
 }
 
 // looksLikeGlobPattern — code_search dostaje "*.go" zamiast treści do grepowania.
@@ -124,7 +150,10 @@ func resolveProjectPath(path string) string {
 	if path == "" {
 		return path
 	}
-	if filepath.IsAbs(path) {
+	if fixed, ok := rewriteLocalPath(path); ok {
+		path = fixed
+	}
+	if filepath.IsAbs(path) || isOperatorAbsPath(path) {
 		return path
 	}
 	if _, err := os.Stat(path); err == nil {

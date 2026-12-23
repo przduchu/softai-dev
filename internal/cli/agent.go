@@ -57,8 +57,8 @@ func isStallReply(content string) bool {
 }
 
 const (
-	maxToolRounds      = 100 // domyślny budżet rund tool/query (analizy + pamięć); /budget lub agent.round_budget
-	historyCharBudget  = 100000 // [#34] 60k wycinał polecenie operatora po 1 dużym read_file; qwen ma 32k tokenów
+	maxToolRounds     = 100    // domyślny budżet rund tool/query (analizy + pamięć); /budget lub agent.round_budget
+	historyCharBudget = 100000 // [#34] 60k wycinał polecenie operatora po 1 dużym read_file; qwen ma 32k tokenów
 )
 
 // trimHistory przycina najstarsze wymiany (zachowując wiadomość system na pozycji 0), aż suma
@@ -296,9 +296,10 @@ func RunSession(brain *AgentBrain, history []Message) error {
 		}
 
 		history = append(history, Message{Role: "user", Content: userInputTrimmed})
+		LastOperatorPrompt = userInputTrimmed
 
 		// [#2] Pętla rund narzędziowych z twardym limitem (zapętlony model nie kręci się w nieskończoność).
-		stallNudges := 0 // [#36] licznik dopaleń anti-stall per zapytanie
+		stallNudges := 0      // [#36] licznik dopaleń anti-stall per zapytanie
 		toolLog := []string{} // anti-loop: sygnatury tooli w całej turze operatora
 		allSkipStreak := 0    // rundy, w których WSZYSTKIE tool call zostały pominięte
 		roundLimit := maxToolRounds
@@ -419,15 +420,12 @@ func RunSession(brain *AgentBrain, history []Message) error {
 				tool.Function.Arguments = normalizeToolArgsJSON(tool.Function.Name, tool.Function.Arguments)
 				tool.Function.Arguments = fixToolPathArgs(tool.Function.Name, tool.Function.Arguments)
 
-				if skip, msg, newLog := shouldSkipRepeatedTool(tool.Function.Name, tool.Function.Arguments, toolLog); skip {
+				if skip, msg, _ := shouldSkipRepeatedTool(tool.Function.Name, tool.Function.Arguments, toolLog); skip {
 					skippedTools++
 					fmt.Printf("🛑 \033[33m[Anti-loop]\033[0m pominięto powtórkę: %s\n", tool.Function.Name)
 					history = append(history, Message{Role: "tool", Name: tool.Function.Name, Content: msg +
 						fmt.Sprintf("\n\n[AKTUALNE ZADANIE: %s — kontynuuj BEZ powtórek skanu]", userInputTrimmed)})
-					toolLog = newLog
 					continue
-				} else {
-					toolLog = newLog
 				}
 
 				// Odrzuć oczywiste placeholdery ZANIM Guard zapyta (7B: github_write repo=user/repo).
@@ -493,6 +491,9 @@ func RunSession(brain *AgentBrain, history []Message) error {
 				executedTools++
 				fmt.Printf("⚙️  \033[35m[Autonomia Real-time]\033[0m Executing: %s %s\n", tool.Function.Name, string(tool.Function.Arguments))
 				toolResult := executeTool(brain, tool.Function.Name, tool.Function.Arguments, approved)
+				if toolCallSucceeded(toolResult) {
+					toolLog = appendToolLog(toolLog, tool.Function.Name, tool.Function.Arguments)
+				}
 				if tool.Function.Name == "save_memory" && !strings.HasPrefix(toolResult, "Błąd") {
 					history = ApplyThreadToBrainHistory(brain, history)
 				}
@@ -515,12 +516,17 @@ func RunSession(brain *AgentBrain, history []Message) error {
 			if executedTools == 0 && skippedTools > 0 {
 				allSkipStreak++
 				fmt.Printf("🛑 \033[33m[Anti-loop]\033[0m runda bez postępu (%d skip) — wymuszam uczciwe podsumowanie.\n", skippedTools)
+				readmeHint := "README.md w work_root"
+				if WorkRoot != "" {
+					readmeHint = filepath.Join(WorkRoot, "README.md")
+				}
 				history = append(history, Message{Role: "system", Content: fmt.Sprintf(
 					"[STOP NARZĘDZI — BRAK POSTĘPU] Ostatnia runda: %d pominiętych tooli, 0 wykonanych. "+
-						"NIE wywołuj narzędzi. ZAKAZ: nie twierdź, że zrobiłeś git/branch/merge/push/PR/zapis plików, "+
-						"jeśli nie ma tego w wynikach tool (role=tool) w tej turze. Napisz po POLSKU: (1) czego NIE udało się zrobić, "+
-						"(2) co wiesz na pewno z poprzednich wyników tool, (3) jeden następny krok. Zadanie: %s",
-					skippedTools, userInputTrimmed)})
+						"NIE wywołuj narzędzi. ZAKAZ kłamstw: nie wymyślaj plików (np. project-analysis.md), Client/Server, "+
+						"git/PR ani treści README, jeśli NIE ma ich w wynikach role=tool w tej turze. "+
+						"Jeśli nie było udanego read_file — napisz wprost „nie przeczytałem README”. "+
+						"Po POLSKU: (1) czego nie zrobiono, (2) TYLKO fakty z tool, (3) jeden krok: read_file %s. Zadanie: %s",
+					skippedTools, readmeHint, userInputTrimmed)})
 				tmpTools := brain.Tools
 				brain.Tools = nil
 				finalMsg, ferr := brain.Think(history, nil)

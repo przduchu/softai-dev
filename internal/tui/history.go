@@ -41,20 +41,20 @@ func defaultHistoryKeys() historyKeys {
 }
 
 type historyModel struct {
-	vp       viewport.Model
-	keys     historyKeys
-	raw      string
-	lines    []string
-	title    string
-	thread   string
-	ready    bool
+	vp        viewport.Model
+	keys      historyKeys
+	raw       string
+	lines     []string
+	title     string
+	thread    string
+	ready     bool
 	searching bool
-	search   textinput.Model
-	matches  []int
-	matchIdx int
-	status   string
-	width    int
-	height   int
+	search    textinput.Model
+	matches   []int
+	matchIdx  int
+	status    string
+	width     int
+	height    int
 }
 
 // RunHistory — fullscreen scroll historii rozmowy.

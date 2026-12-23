@@ -15,9 +15,9 @@ import (
 const webSearchMaxResults = 8
 
 var (
-	reDDGResult = regexp.MustCompile(`(?s)<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>(.*?)</a>`)
+	reDDGResult  = regexp.MustCompile(`(?s)<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>(.*?)</a>`)
 	reDDGSnippet = regexp.MustCompile(`(?s)<a[^>]*class="[^"]*result__snippet[^"]*"[^>]*>(.*?)</a>|<td[^>]*class="[^"]*result__snippet[^"]*"[^>]*>(.*?)</td>`)
-	reTagStrip  = regexp.MustCompile(`(?s)<[^>]+>`)
+	reTagStrip   = regexp.MustCompile(`(?s)<[^>]+>`)
 )
 
 func webSearch(query string) string {
